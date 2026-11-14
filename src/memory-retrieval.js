@@ -112,7 +112,7 @@ export async function retrieveRelevant(query, opts = {}) {
     includeLearning = true,
   } = opts;
 
-  const db = await import('./db.js');
+  const db = await import('./db.ts');
   const queryTokens = tokenize(query);
 
   // Kumpulkan dokumen: keputusan + (opsional) learning

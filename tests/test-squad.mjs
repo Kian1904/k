@@ -11,8 +11,8 @@ const ROOT = path.join(__dirname, '..');
 const SETTINGS = path.join(ROOT, '.settings.json');
 
 const { topologicalWaves, executePlan, plan } = await import('../src/orchestrator.js');
-const { askWithFallback } = await import('../src/providers.js');
-const { createThread } = await import('../src/db.js');
+const { askWithFallback } = await import('../src/providers.ts');
+const { createThread } = await import('../src/db.ts');
 
 const TID = createThread();
 let pass = 0, fail = 0;

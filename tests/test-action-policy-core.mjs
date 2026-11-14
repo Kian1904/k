@@ -1,4 +1,4 @@
-import { checkAllowedAction } from '../src/core/action-policy.js';
+import { checkAllowedAction } from '../src/core/action-policy.ts';
 
 let pass = 0;
 let fail = 0;

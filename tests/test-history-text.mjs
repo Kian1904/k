@@ -1,7 +1,7 @@
 // M50 REGRESI: buildHistoryText wajib menampilkan user_condition & note.
 // Bug: keduanya jatuh ke cabang `!approved` dan tercetak sebagai
 // `BASH "undefined" — DITOLAK user`, sehingga hint recovery tidak sampai ke model.
-import { buildHistoryText } from '../src/plan.js';
+import { buildHistoryText } from '../src/plan.ts';
 
 let pass = 0, fail = 0;
 const check = (l, c, x = '') => c ? (pass++, console.log(`  PASS ${l}`)) : (fail++, console.log(`  FAIL ${l}${x ? ' — ' + x : ''}`));

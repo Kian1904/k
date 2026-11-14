@@ -6,7 +6,7 @@
 //  - rencana valid secara bentuk tapi NGGAK MASUK AKAL -> ketangkep
 //  - gerbang review: semua jawaban selain 'y' = TIDAK eksekusi (fail-closed)
 
-import { planStep, planStepWithRetry, buildHistoryText } from '../src/plan.js';
+import { planStep, planStepWithRetry, buildHistoryText } from '../src/plan.ts';
 import { validatePlan } from '../src/orchestrator.js';
 import { formatPlan, reviewPlan, formatPlanForTelegram, MAX_REPLANS } from '../src/plan-review.js';
 

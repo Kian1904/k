@@ -1,5 +1,5 @@
 // M43 parser + safety regression.
-import { planStep } from '../src/plan.js';
+import { planStep } from '../src/plan.ts';
 let pass = 0, fail = 0;
 const check = (l, c) => c ? (pass++, console.log(`  PASS ${l}`)) : (fail++, console.log(`  FAIL ${l}`));
 const ask = async () => 'REASONING: delegate review\nACTION: delegate\nAGENT: agy\nTASK: review src and report findings';

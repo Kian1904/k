@@ -7,7 +7,7 @@ import {
   TASK_STATUS, isTerminalStatus, canTransition,
   createJournal, appendEntry, readJournal, replayJournal,
   taskSummaryFromJournal, listTaskFiles,
-} from '../src/task-journal.js';
+} from '../src/task-journal.ts';
 
 let pass = 0, fail = 0;
 const check = (l, c, x = '') => c ? (pass++, console.log(`  PASS ${l}`)) : (fail++, console.log(`  FAIL ${l}${x ? ' — ' + x : ''}`));

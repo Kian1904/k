@@ -1,5 +1,5 @@
-import { buildTaskContract } from '../task-contract.js';
-import { TASK_STATUS, createJournal, appendEntry } from '../task-journal.js';
+import { buildTaskContract } from '../task-contract.ts';
+import { TASK_STATUS, createJournal, appendEntry } from '../task-journal.ts';
 import { setWorkspaceRoot, getWorkspaceRoot } from './workspace.js';
 
 /**

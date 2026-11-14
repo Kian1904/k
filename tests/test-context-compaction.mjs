@@ -7,7 +7,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'kian-ctx-test-'));
 process.env.HOME = TMP;
 
 const { compactHistory, summarizeEntry, truncateContent, estimateTokens } = await import('../src/context-compaction.js');
-const { buildHistoryText } = await import('../src/plan.js');
+const { buildHistoryText } = await import('../src/plan.ts');
 
 let pass = 0, fail = 0;
 const check = (l, c) => c ? (pass++, console.log(`  PASS ${l}`)) : (fail++, console.log(`  FAIL ${l}`));
@@ -72,7 +72,7 @@ check('estimateTokens: kasar char/4', estimateTokens('a'.repeat(400)) === 100);
 check('estimateTokens: kosong = 0', estimateTokens('') === 0);
 
 // ── 9. Integrasi: memory + distill + compaction bareng ───────────────────────
-const db = await import('../src/db.js');
+const db = await import('../src/db.ts');
 const { retrieveRelevant } = await import('../src/memory-retrieval.js');
 const { distillIfNeeded } = await import('../src/distill.js');
 

@@ -3,7 +3,7 @@ const DISTILL_BATCH = 100;       // ambil dan ringkas sekian baris tertua
 
 export async function distillIfNeeded(askFn) {
   const { countConversations, getOldConversations,
-          deleteConversationsByIds, saveLearningSummary } = await import('./db.js');
+          deleteConversationsByIds, saveLearningSummary } = await import('./db.ts');
 
   const total = countConversations();
   if (total <= DISTILL_THRESHOLD) return;

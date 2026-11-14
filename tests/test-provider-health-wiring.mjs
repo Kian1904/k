@@ -1,5 +1,5 @@
 // M39 wiring: 429 membuka circuit dan provider cooldown dilewati cascade.
-import { raceProviders, providerHealth } from '../src/providers.js';
+import { raceProviders, providerHealth } from '../src/providers.ts';
 
 let pass = 0, fail = 0;
 const check = (l, c) => c ? (pass++, console.log(`  PASS ${l}`)) : (fail++, console.log(`  FAIL ${l}`));

@@ -21,7 +21,7 @@ const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'kian-m47-'));
 process.env.HOME = TMP_HOME;
 process.env.K_STREAM = '0';
 
-const { runTask } = await import('../src/run-task.js');
+const { runTask } = await import('../src/run-task.ts');
 
 let pass = 0, fail = 0;
 const check = (l, c, x = '') => c ? (pass++, console.log(`  ✓ ${l}`)) : (fail++, console.log(`  ✗ ${l}${x ? ' — ' + x : ''}`));

@@ -1,6 +1,6 @@
 // src/run-casual.js — Handler percakapan santai (casual reply)
 
-import { askWithFallback, fallbackState } from './providers.js';
+import { askWithFallback, fallbackState } from './providers.ts';
 import { printBlock, blank } from './ui.js';
 import { readEnv } from './env.js';
 

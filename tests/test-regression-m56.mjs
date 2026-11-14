@@ -12,7 +12,7 @@ const check = (l, c) => c ? (pass++, console.log(`  PASS ${l}`)) : (fail++, cons
 // "ACTION: READ_FILE" → parser gagal → agent mati total kalau ada contract.
 console.log('\n[BUG 1] systemPromptOverride harus DIGABUNG, bukan mengganti');
 {
-  const { planStep } = await import('../src/plan.js');
+  const { planStep } = await import('../src/plan.ts');
   const { SYSTEM_PROMPT } = await import('../src/prompts/system.js');
 
   let capturedSystem = null;
@@ -42,7 +42,7 @@ console.log('\n[BUG 1] systemPromptOverride harus DIGABUNG, bukan mengganti');
 // Akibat: model baru (gpt-oss, qwen3) balas <tool_call>/JSON, bukan "ACTION:".
 console.log('\n[BUG 2] request harus kirim tool_choice: none');
 {
-  const src = fs.readFileSync(new URL('../src/providers.js', import.meta.url), 'utf8');
+  const src = fs.readFileSync(new URL('../src/providers.ts', import.meta.url), 'utf8');
   check('providers.js kirim tool_choice', src.includes("tool_choice: 'none'"));
   check('ada komentar penjelasan', /tool-calling|tool_choice/i.test(src));
 }
@@ -51,13 +51,13 @@ console.log('\n[BUG 2] request harus kirim tool_choice: none');
 // Akibat: ESM hoisting → loadProviders() jalan sebelum dotenv → key kosong.
 console.log('\n[BUG 3] PROVIDER_NAMES harus lazy (bukan loadProviders() di top-level)');
 {
-  const src = fs.readFileSync(new URL('../src/providers.js', import.meta.url), 'utf8');
+  const src = fs.readFileSync(new URL('../src/providers.ts', import.meta.url), 'utf8');
   check('tidak ada `export const PROVIDER_NAMES = loadProviders()`', !/export const PROVIDER_NAMES = loadProviders\(\)/.test(src));
   check('ada getProviderNames()', src.includes('export function getProviderNames'));
   check('PROVIDER_NAMES pakai Proxy (lazy)', src.includes('new Proxy'));
 
   // Fungsional: PROVIDER_NAMES harus bisa diakses tanpa error
-  const { PROVIDER_NAMES, getProviderNames } = await import('../src/providers.js');
+  const { PROVIDER_NAMES, getProviderNames } = await import('../src/providers.ts');
   check('PROVIDER_NAMES.length bisa diakses', typeof PROVIDER_NAMES.length === 'number');
   check('getProviderNames() balikin array', Array.isArray(getProviderNames()));
   check('PROVIDER_NAMES[0] punya key+label', PROVIDER_NAMES[0]?.key && PROVIDER_NAMES[0]?.label);
@@ -66,7 +66,7 @@ console.log('\n[BUG 3] PROVIDER_NAMES harus lazy (bukan loadProviders() di top-l
 // ── Integrasi: planStep dengan override tetap bisa parse ACTION ──────────────
 console.log('\n[INTEGRASI] planStep dengan override tetap parse ACTION valid');
 {
-  const { planStep } = await import('../src/plan.js');
+  const { planStep } = await import('../src/plan.ts');
   const spyAsk = async () => 'REASONING: baca file\nACTION: read\nTARGET: x.js';
   const step = await planStep(spyAsk, {
     instruction: 'tes', fileSnapshot: '', history: [], agentMd: null,

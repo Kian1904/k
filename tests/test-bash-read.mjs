@@ -22,7 +22,7 @@ import fs from 'fs';
 import path from 'path';
 import { runCommand } from '../src/bash.js';
 import { readFileRange } from '../src/utils/fs.js';
-import { planStep } from '../src/plan.js';
+import { planStep } from '../src/plan.ts';
 
 let pass = 0, fail = 0;
 function check(label, cond, extra = '') {

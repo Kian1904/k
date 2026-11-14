@@ -3,7 +3,7 @@
 import {
   extractGoal, extractConstraints, deriveAcceptanceCriteria, buildTaskContract,
   contractBlocksCompletion, renderContract,
-} from '../src/task-contract.js';
+} from '../src/task-contract.ts';
 
 let pass = 0, fail = 0;
 const check = (l, c) => c ? (pass++, console.log(`  PASS ${l}`)) : (fail++, console.log(`  FAIL ${l}`));

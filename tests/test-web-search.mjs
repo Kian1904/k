@@ -4,7 +4,7 @@
  * Step 3: reasoning & summary
  */
 import { searchWeb } from '../src/search.js';
-import { planStep } from '../src/plan.js';
+import { planStep } from '../src/plan.ts';
 
 const base = { fileSnapshot: '-', agentMd: null, recentMemory: [], availableTools: [] };
 

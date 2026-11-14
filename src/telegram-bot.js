@@ -21,16 +21,16 @@
 
 import 'dotenv/config';
 import { pathToFileURL } from 'url';
-import { createThread, logStep, getConversation } from './db.js';
+import { createThread, logStep, getConversation } from './db.ts';
 import { runInstruction, getActiveAgent, setActiveAgent, listAgents, plan, executePlan } from './orchestrator.js';
 import { formatPlanForTelegram, MAX_REPLANS } from './plan-review.js';
 import { runCasual } from './run-casual.js';
 import { classifyIntent } from './intent.js';
 import { discoverTools } from '../mcp/client.js';
 import { loadAgentMd } from './utils/fs.js';
-import { isDangerous } from './approval.js';
+import { isDangerous } from './approval.ts';
 import { MODES, DESTRUCTIVE_ACTIONS, normalizeMode, decide, MODE_DESCRIPTIONS } from './modes.js';
-import { routeTask, describeRouting } from './optional/routing.js';
+import { routeTask, describeRouting } from './optional/routing.ts';
 import { createApprovalQueue } from './approval-queue.js';
 import { readEnv } from './env.js';
 

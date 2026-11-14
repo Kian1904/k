@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { getLatestSnapshot, listSnapshots } from '../db.js';
+import { getLatestSnapshot, listSnapshots } from '../db.ts';
 import { readFileSafe } from '../utils/fs.js';
 import { showDiff } from '../diff.js';
 import { resolveWorkspacePath } from './workspace.js';
