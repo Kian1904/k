@@ -50,7 +50,7 @@ export { evidenceForContract };
 
 // ── Tipe kontrak runTask ─────────────────────────────────────────────────────
 // Bentuk tool MCP yang dipakai planner & executor (sama dengan plan.ts).
-interface TaskTool {
+export interface TaskTool {
   name: string;
   description?: string;
   inputSchema?: {
@@ -61,7 +61,7 @@ interface TaskTool {
 }
 
 /** Statistik sesi dari core/repl-session.js. */
-interface TaskStats {
+export interface TaskStats {
   tasks: number;
   [key: string]: unknown;
 }
@@ -75,7 +75,7 @@ interface RunTaskAgentConfig {
 }
 
 /** Kontrak askApproval dari core/repl-session.js. */
-type ApprovalAskFn = (
+export type ApprovalAskFn = (
   what: string,
   opts?: { forceAsk?: boolean }
 ) => Promise<{ approved: boolean; condition?: string }>;

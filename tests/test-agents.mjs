@@ -3,7 +3,7 @@
 
 import { AGENTS, getAgent, validateAgent, composeAgentPrompt, filterToolsForAgent, KNOWN_ACTIONS } from '../src/agents.js';
 import { SYSTEM_PROMPT, ACTION_FORMAT } from '../src/prompts/system.js';
-import { getActiveAgent, setActiveAgent, listAgents } from '../src/orchestrator.js';
+import { getActiveAgent, setActiveAgent, listAgents } from '../src/orchestrator.ts';
 
 let pass = 0, fail = 0;
 function check(label, cond, extra = '') {

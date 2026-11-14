@@ -1,5 +1,5 @@
 // M28: Promise.allSettled per wave, dependency wave tetap serial.
-import { executePlan } from '../src/orchestrator.js';
+import { executePlan } from '../src/orchestrator.ts';
 let pass = 0, fail = 0;
 const check = (l, c) => c ? (pass++, console.log(`  PASS ${l}`)) : (fail++, console.log(`  FAIL ${l}`));
 const p = { ok: true, tasks: [

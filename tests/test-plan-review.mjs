@@ -7,7 +7,7 @@
 //  - gerbang review: semua jawaban selain 'y' = TIDAK eksekusi (fail-closed)
 
 import { planStep, planStepWithRetry, buildHistoryText } from '../src/plan.ts';
-import { validatePlan } from '../src/orchestrator.js';
+import { validatePlan } from '../src/orchestrator.ts';
 import { formatPlan, reviewPlan, formatPlanForTelegram, MAX_REPLANS } from '../src/plan-review.js';
 
 let pass = 0, fail = 0;

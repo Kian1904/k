@@ -2,7 +2,7 @@
 // parsePlan / validatePlan / plan (plan pakai askFn mock, tanpa network).
 // Written by K'
 
-import { parsePlan, validatePlan, plan, MAX_PLAN_TASKS } from '../src/orchestrator.js';
+import { parsePlan, validatePlan, plan, MAX_PLAN_TASKS } from '../src/orchestrator.ts';
 
 let pass = 0, fail = 0;
 function check(label, cond, extra = '') {

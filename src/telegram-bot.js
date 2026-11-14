@@ -22,7 +22,7 @@
 import 'dotenv/config';
 import { pathToFileURL } from 'url';
 import { createThread, logStep, getConversation } from './db.ts';
-import { runInstruction, getActiveAgent, setActiveAgent, listAgents, plan, executePlan } from './orchestrator.js';
+import { runInstruction, getActiveAgent, setActiveAgent, listAgents, plan, executePlan } from './orchestrator.ts';
 import { formatPlanForTelegram, MAX_REPLANS } from './plan-review.js';
 import { runCasual } from './run-casual.js';
 import { classifyIntent } from './intent.js';

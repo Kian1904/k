@@ -10,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
 const SETTINGS = path.join(ROOT, '.settings.json');
 
-const { topologicalWaves, executePlan, plan } = await import('../src/orchestrator.js');
+const { topologicalWaves, executePlan, plan } = await import('../src/orchestrator.ts');
 const { askWithFallback } = await import('../src/providers.ts');
 const { createThread } = await import('../src/db.ts');
 

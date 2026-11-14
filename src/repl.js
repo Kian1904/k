@@ -5,7 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { askWithFallback, PROVIDER_NAMES, setModelPrimary, getModelPrimary } from './providers.ts';
 import { runCasual } from './run-casual.js';
-import { runInstruction, getActiveAgent, setActiveAgent, listAgents, plan, executePlan } from './orchestrator.js';
+import { runInstruction, getActiveAgent, setActiveAgent, listAgents, plan, executePlan } from './orchestrator.ts';
 import { discoverTools } from '../mcp/client.js';
 import { print, printBlock, printUserMessage, printAssistantMessage, printSystemMessage, header, sep, blank, PROMPT, completer, banner, setUiSink } from './ui.js';
 import { createSquadUiState, applySquadEvent, renderPlainSquad, shouldUseInk } from './squad-ui.js';
