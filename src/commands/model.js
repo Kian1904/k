@@ -1,6 +1,6 @@
 // lib/commands/model.js - /model command handler
 
-import { PROVIDER_NAMES, getModelPrimary, setModelPrimary } from '../providers.js';
+import { PROVIDER_NAMES, getModelPrimary, setModelPrimary } from '../providers.ts';
 import { print, printList } from '../ui.js';
 
 /** 
@@ -12,7 +12,7 @@ import { print, printList } from '../ui.js';
    const current = getModelPrimary();
   
   if (!arg || arg === 'list') {
-    print('model, Provider yang ada:');
+    print('model', 'Provider yang ada:');
     printList(providers, current);
     if (current) print('model', `Aktif: ${current}`);
     else print('model', 'pakai model default, you bitch!');
