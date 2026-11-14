@@ -13,12 +13,63 @@
 // Written by K'
 
 import { AGENTS, getAgent } from './agents.js';
-import { runTask } from './run-task.ts';
+import { runTask, type ApprovalAskFn, type TaskStats, type TaskTool } from './run-task.ts';
+import type { AskFn } from './plan.ts';
 import { reviewSquadResult } from './squad-review.js';
 import { askWithFallback } from './providers.ts';
 
-/** @type {string|null} nama agent aktif; null = generic (perilaku lama persis) */
-let activeAgentName = null;
+// ── Tipe protokol delegasi (M15/M16) ────────────────────────────────────────
+
+/** Satu task dalam rencana delegasi hasil plan(). */
+export interface PlanTask {
+  id: number | string;
+  role: string;
+  brief: string;
+  dependsOn?: number | string | null;
+}
+
+/** Hasil plan() — ok:false tetap membawa tasks supaya bisa didebug. */
+export interface PlanResult {
+  ok: boolean;
+  tasks: PlanTask[];
+  problems: string[];
+  attempts: number;
+  raw: string | null;
+  invalid?: boolean;
+}
+
+/** Hasil eksekusi satu worker squad. */
+export interface WorkerResult {
+  id: number | string;
+  role: string;
+  summary: string;
+  verified: boolean;
+  evidence: string[];
+  error?: string;
+}
+
+export interface ExecutePlanResult {
+  ok: boolean;
+  fallback: boolean;
+  results: WorkerResult[];
+  finalSummary: string;
+  problems: string[];
+}
+
+export interface ExecutePlanContext {
+  originalInstruction: string;
+  agentMd: string | null;
+  availableTools: TaskTool[];
+  threadId: number | null;
+  stats: TaskStats | null;
+  trackProvider: ((provider: string | null) => void) | null;
+  trackAction: ((action: string) => void) | null;
+  isDangerous: (command: string) => boolean;
+  askApproval: ApprovalAskFn;
+}
+
+// nama agent aktif; null = generic (perilaku lama persis)
+let activeAgentName: string | null = null;
 
 /**
  * Ambil config agent yang sedang aktif.
@@ -33,7 +84,7 @@ export function getActiveAgent() {
  * @param {string|null} name - nama agent, atau null untuk kembali ke generic
  * @returns {import('./agents.js').AgentConfig|null}
  */
-export function setActiveAgent(name) {
+export function setActiveAgent(name: string | null | undefined) {
   if (name === null || name === undefined) {
     activeAgentName = null;
     return null;
@@ -59,7 +110,17 @@ export function listAgents() {
  * Signature sengaja sama dengan runTask + agentConfig sebagai argumen terakhir,
  * jadi pemanggil lama (REPL/Telegram) cukup ganti nama fungsi tanpa ubah argumen.
  */
-export async function runInstruction(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval) {
+export async function runInstruction(
+  instruction: string,
+  agentMd: string | null,
+  availableTools: TaskTool[],
+  threadId: number | null,
+  stats: TaskStats | null,
+  trackProvider: ((provider: string | null) => void) | null,
+  trackAction: ((action: string) => void) | null,
+  isDangerous: (command: string) => boolean,
+  askApproval: ApprovalAskFn
+): Promise<string> {
   const agent = getActiveAgent();
   return runTask(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval, agent);
 }
@@ -78,7 +139,7 @@ export const MAX_PLAN_TASKS = 4;
  * @returns {any} hasil JSON.parse
  * @throws {Error} kalau gak ada JSON valid
  */
-export function parsePlan(raw) {
+export function parsePlan(raw: string): any {
   if (typeof raw !== 'string' || raw.trim() === '') {
     throw new Error('Output orchestrator kosong.');
   }
@@ -116,12 +177,12 @@ export function parsePlan(raw) {
  * @param {any} plan
  * @returns {string[]}
  */
-export function validatePlan(plan) {
-  const problems = [];
+export function validatePlan(plan: any): string[] {
+  const problems: string[] = [];
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
     return ['rencana harus berupa objek JSON dengan kunci "tasks"'];
   }
-  const tasks = plan.tasks;
+  const tasks: any[] = plan.tasks;
   if (!Array.isArray(tasks) || tasks.length === 0) {
     problems.push('"tasks" harus array berisi minimal 1 task');
     return problems;
@@ -264,11 +325,15 @@ Contoh — user: "riset cara kerja X lalu bikin kodenya":
  * @param {{maxAttempts?:number}} [opts]
  * @returns {Promise<{ok:boolean, tasks:Array, problems:string[], attempts:number, raw:string|null}>}
  */
-export async function plan(instruction, askFn = askWithFallback, { maxAttempts = 2 } = {}) {
-  let problems = [];
-  let raw = null;
+export async function plan(
+  instruction: string,
+  askFn: AskFn = askWithFallback,
+  { maxAttempts = 2 }: { maxAttempts?: number } = {}
+): Promise<PlanResult> {
+  let problems: string[] = [];
+  let raw: string | null = null;
 
-  let lastParsed = null;
+  let lastParsed: { tasks?: PlanTask[] } | null = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const userPrompt = attempt === 1
       ? `Task user: ${instruction}`
@@ -279,7 +344,7 @@ export async function plan(instruction, askFn = askWithFallback, { maxAttempts =
     let parsed;
     try {
       parsed = parsePlan(raw);
-    } catch (err) {
+    } catch (err: any) {
       problems = [err.message];
       continue;
     }
@@ -312,7 +377,7 @@ export async function plan(instruction, askFn = askWithFallback, { maxAttempts =
  * @returns {Array<Array>} array of waves; tiap wave = array task
  * @throws {Error} kalau ada cycle / dependensi nggak terpenuhi (defensif)
  */
-export function topologicalWaves(tasks) {
+export function topologicalWaves(tasks: PlanTask[]): PlanTask[][] {
   const byId = new Map(tasks.map(t => [t.id, t]));
   const done = new Set();
   const remaining = tasks.map(t => t.id);
@@ -320,7 +385,7 @@ export function topologicalWaves(tasks) {
 
   while (remaining.length > 0) {
     const ready = remaining.filter(id => {
-      const dep = byId.get(id).dependsOn;
+      const dep = byId.get(id)!.dependsOn;
       return dep === null || dep === undefined || done.has(dep);
     });
 
@@ -333,7 +398,7 @@ export function topologicalWaves(tasks) {
     for (let i = remaining.length - 1; i >= 0; i--) {
       if (ready.includes(remaining[i])) remaining.splice(i, 1);
     }
-    waves.push(ready.map(id => byId.get(id)));
+    waves.push(ready.map(id => byId.get(id)!));
   }
 
   return waves;
@@ -343,7 +408,7 @@ export function topologicalWaves(tasks) {
  * Susun instruksi kerja buat satu worker: konteks task besar + brief spesifik
  * + hasil dependency (kalau ada) biar worker paham posisinya dalam rencana.
  */
-function buildWorkerInstruction(task, originalInstruction, depSummary) {
+function buildWorkerInstruction(task: PlanTask, originalInstruction: string, depSummary: string | null): string {
   let instr = `Konteks task besar dari user: ${originalInstruction}\n\n`;
   instr += `Tugasmu (role ${task.role}): ${task.brief}`;
   if (depSummary) {
@@ -353,7 +418,7 @@ function buildWorkerInstruction(task, originalInstruction, depSummary) {
   return instr;
 }
 
-function aggregateResults(results) {
+function aggregateResults(results: WorkerResult[]): string {
   return results
     .map(r => `[${r.role} — task ${r.id}]\n${r.summary}`)
     .join('\n\n' + '─'.repeat(40) + '\n\n');
@@ -379,7 +444,11 @@ function aggregateResults(results) {
  * @param {{runTask?:Function}} [deps] - override (test); default pakai runTask asli
  * @returns {Promise<{ok:boolean, fallback:boolean, results:Array, finalSummary:string, problems:string[]}>}
  */
-export async function executePlan(planResult, ctx, deps = {}) {
+export async function executePlan(
+  planResult: PlanResult | null,
+  ctx: ExecutePlanContext,
+  deps: { runTask?: typeof runTask; onEvent?: (event: any) => void } = {}
+): Promise<ExecutePlanResult> {
   const emit = typeof deps.onEvent === 'function' ? deps.onEvent : () => {};
   const {
     originalInstruction, agentMd, availableTools, threadId,
@@ -398,11 +467,11 @@ export async function executePlan(planResult, ctx, deps = {}) {
   let waves;
   try {
     waves = topologicalWaves(planResult.tasks);
-  } catch (err) {
+  } catch (err: any) {
     return { ok: false, fallback: true, results: [], finalSummary: '', problems: [err.message] };
   }
 
-  const results = [];
+  const results: WorkerResult[] = [];
   const summaryById = new Map();
 
   for (let waveIndex = 0; waveIndex < waves.length; waveIndex++) {
@@ -445,7 +514,8 @@ export async function executePlan(planResult, ctx, deps = {}) {
   }
 
   const finalSummary = aggregateResults(results);
-  const review = reviewSquadResult({ results, finalSummary });
+  // default `= []` di JSDoc squad-review.js membuat inferensi param jadi never[]
+  const review = reviewSquadResult({ results, finalSummary } as any);
   if (!review.ok) {
     return { ok: false, fallback: false, results, finalSummary, problems: [review.reason] };
   }

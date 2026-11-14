@@ -18,7 +18,7 @@ Evidence snapshot: runtime imports were inspected with `search_files`; focused r
 - `src/optional/recovery.js` → `src/recovery.js`
 - `src/optional/research.js` → research engine/context
 - `src/optional/routing.ts` → `src/routing.ts`
-- `src/orchestrator.js`, squad UI, MCP catalog, Telegram adapter
+- `src/orchestrator.ts`, squad UI, MCP catalog, Telegram adapter
 
 Optional adapters are reachable by user-facing flows but are not part of the minimal single-agent contract.
 

@@ -12,7 +12,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
 const SETTINGS = path.join(ROOT, '.settings.json');
 
-const { plan, parsePlan } = await import('../src/orchestrator.js');
+const { plan, parsePlan } = await import('../src/orchestrator.ts');
 const { askWithFallback } = await import('../src/providers.ts');
 
 let pass = 0, fail = 0;

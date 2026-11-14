@@ -11,7 +11,7 @@
 // nempelin teks ke struktur yang mungkin udah nggak konsisten.
 
 import { AGENTS } from './agents.js';
-import { topologicalWaves } from './orchestrator.js';
+import { topologicalWaves } from './orchestrator.ts';
 
 /**
  * Susun representasi teks rencana — dipakai bareng oleh REPL & Telegram.
