@@ -5,7 +5,7 @@ import os from 'os';
 
 // M46: data dir baru `~/.kian_data`. Kalau folder lama `~/.krouter_data` sudah
 // ada dan folder baru belum, pakai yang lama supaya riwayat user gak hilang.
-function resolveDataDir() {
+function resolveDataDir(): string {
   const nextDir = path.join(os.homedir(), '.kian_data');
   const legacyDir = path.join(os.homedir(), '.krouter_data');
   if (fs.existsSync(nextDir)) return nextDir;
@@ -16,21 +16,83 @@ function resolveDataDir() {
 const DATA_DIR = resolveDataDir();
 const DB_PATH = path.join(DATA_DIR, 'kian.db');
 
-let _db = null;
+// ── Row types (bentuk kolom aktual di DB) ───────────────────────────────────
 
-function _open() {
+export interface ConversationRow {
+  id: number;
+  thread_id: number;
+  role: string;
+  content: string;
+  action_type?: string | null;
+  detail?: string | null;
+  reasoning?: string | null;
+  approved?: number | null;
+  created_at?: string;
+  session_id?: string;
+  thread_title?: string | null;
+}
+
+export interface ThreadRow {
+  id: number;
+  title: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SnapshotRow {
+  id: number;
+  filepath: string;
+  content: string;
+  is_new_file: number;
+  created_at: string;
+}
+
+export interface SnapshotListItem {
+  filepath: string;
+  last_snapshot: string;
+  versions: number;
+}
+
+export interface DecisionRow {
+  id: number;
+  key: string;
+  value: string;
+  context: string | null;
+  created_at: string;
+}
+
+export interface LearningRow {
+  id: number;
+  summary: string;
+  source_ids: string | null;
+  created_at: string;
+}
+
+export interface RunResult {
+  changes: number | bigint;
+  lastInsertRowid: number | bigint;
+}
+
+// node:sqlite mengembalikan Record<string, SQLOutputValue> tanpa bentuk tetap.
+// Semua hasil query dilewatkan helper ini — satu tempat untuk cast via unknown.
+function asRows<T>(result: unknown): T[] { return result as T[]; }
+function asRow<T>(result: unknown): T { return result as T; }
+
+let _db: DatabaseSync | null = null;
+
+function _open(): DatabaseSync {
   if (_db) return _db;
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 
   _db = new DatabaseSync(DB_PATH);
   _db.exec('PRAGMA journal_mode = WAL');
   _db.exec('PRAGMA foreign_keys = ON');
-  
+
   // Check if table exists and migrate if needed
-  const tables = _db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('conversations', 'conversation_threads');").all();
+  const tables = asRows<{ name?: string }>(_db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('conversations', 'conversation_threads');").all());
   const hasConversationsTable = tables.some(t => t.name === 'conversations');
   const hasThreadsTable = tables.some(t => t.name === 'conversation_threads');
-  
+
   // Create tables if they don't exist
   if (!hasThreadsTable) {
     _db.exec(`
@@ -42,7 +104,7 @@ function _open() {
       )
     `);
   }
-  
+
   if (!hasConversationsTable) {
     _db.exec(`
       CREATE TABLE conversations (
@@ -60,7 +122,7 @@ function _open() {
     `);
   } else {
     // Check kolom yang mungkin belum ada (migrasi incremental dari schema lama)
-    const columns = _db.prepare("PRAGMA table_info(conversations)").all();
+    const columns = asRows<{ name?: string }>(_db.prepare("PRAGMA table_info(conversations)").all());
     const colNames = columns.map(col => col.name);
 
     if (!colNames.includes('thread_id')) {
@@ -82,7 +144,7 @@ function _open() {
       _db.exec("ALTER TABLE conversations ADD COLUMN approved INTEGER");
     }
   }
-  
+
   // Create other tables if they don't exist
   if (!_db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='agent_decisions';").get()) {
     _db.exec(`
@@ -95,7 +157,7 @@ function _open() {
       )
     `);
   }
-  
+
   if (!_db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='agent_learning';").get()) {
     _db.exec(`
       CREATE TABLE agent_learning (
@@ -106,7 +168,7 @@ function _open() {
       )
     `);
   }
-  
+
   if (!_db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='snapshots';").get()) {
     _db.exec(`
       CREATE TABLE snapshots (
@@ -120,7 +182,7 @@ function _open() {
   } else {
     // Migrasi: kolom penanda file BARU (rollback = hapus file, bukan tulis kosong).
     // Baris lama dpt DEFAULT 0 = "file lama sebelum edit" — benar utk semua snapshot historis.
-    const snapCols = _db.prepare("PRAGMA table_info(snapshots)").all();
+    const snapCols = asRows<{ name?: string }>(_db.prepare("PRAGMA table_info(snapshots)").all());
     if (!snapCols.some(c => c.name === 'is_new_file')) {
       _db.exec("ALTER TABLE snapshots ADD COLUMN is_new_file INTEGER NOT NULL DEFAULT 0");
     }
@@ -129,7 +191,7 @@ function _open() {
   return _db;
 }
 
-export function createThread(title = null) {
+export function createThread(title: string | null = null): number | bigint {
   const db = _open();
   const result = db.prepare(`
     INSERT INTO conversation_threads (title)
@@ -138,21 +200,35 @@ export function createThread(title = null) {
   return result.lastInsertRowid;
 }
 
-export function getThread(threadId) {
+export function getThread(threadId: number): ThreadRow | undefined {
   const db = _open();
-  return db.prepare(`
+  return asRow<ThreadRow | undefined>(db.prepare(`
     SELECT * FROM conversation_threads WHERE id = ?
-  `).get(threadId);
+  `).get(threadId));
 }
 
-export function updateThreadTitle(threadId, title) {
+export function updateThreadTitle(threadId: number, title: string): RunResult {
   const db = _open();
-  return db.prepare(`
+  return asRow<RunResult>(db.prepare(`
     UPDATE conversation_threads SET title = ?, updated_at = datetime('now') WHERE id = ?
-  `).run(title, threadId);
+  `).run(title, threadId));
 }
 
-export function logStep({ threadId, role, content, task, actionType, detail, reasoning, approved }) {
+export interface LogStepInput {
+  threadId?: number | null;
+  role?: string;
+  content?: string | null;
+  /** Alias legacy untuk content — pemanggil lama kirim {task, actionType, ...} */
+  task?: string | null;
+  actionType?: string | null;
+  detail?: unknown;
+  reasoning?: string | null;
+  approved?: boolean | null;
+  /** Dikirim sebagian pemanggil; logStep mengabaikannya (tidak ada kolomnya). */
+  verified?: boolean | null;
+}
+
+export function logStep({ threadId, role, content, task, actionType, detail, reasoning, approved }: LogStepInput): RunResult | null {
   // Normalisasi shape legacy: pemanggil lama kirim {task, actionType, ...}
   // tanpa threadId/role/content — tanpa ini SQLite nolak bind (ERR_INVALID_ARG_TYPE),
   // lihat FINDING "logStep crash kalau threadId=null".
@@ -168,11 +244,11 @@ export function logStep({ threadId, role, content, task, actionType, detail, rea
   // (session_id gak ada di CREATE TABLE versi sekarang, tapi kalau db lo pernah dibuat
   // dari versi lebih lama yang punya kolom itu, INSERT wajib ngisi biar gak kena
   // NOT NULL constraint).
-  const columns = db.prepare("PRAGMA table_info(conversations)").all();
+  const columns = asRows<{ name?: string }>(db.prepare("PRAGMA table_info(conversations)").all());
   const hasSessionId = columns.some(col => col.name === 'session_id');
 
   if (hasSessionId) {
-    return db.prepare(`
+    return asRow<RunResult>(db.prepare(`
       INSERT INTO conversations (thread_id, role, content, action_type, detail, reasoning, approved, session_id)
       VALUES (@threadId, @role, @content, @actionType, @detail, @reasoning, @approved, @sessionId)
     `).run({
@@ -184,10 +260,10 @@ export function logStep({ threadId, role, content, task, actionType, detail, rea
       reasoning: reasoning || null,
       approved: approved !== undefined ? (approved ? 1 : 0) : null,
       sessionId: String(threadId)
-    });
+    }));
   }
 
-  return db.prepare(`
+  return asRow<RunResult>(db.prepare(`
     INSERT INTO conversations (thread_id, role, content, action_type, detail, reasoning, approved)
     VALUES (@threadId, @role, @content, @actionType, @detail, @reasoning, @approved)
   `).run({
@@ -198,123 +274,123 @@ export function logStep({ threadId, role, content, task, actionType, detail, rea
     detail: detail ? JSON.stringify(detail) : null,
     reasoning: reasoning || null,
     approved: approved !== undefined ? (approved ? 1 : 0) : null
-  });
+  }));
 }
 
-export function getConversation(threadId, limit = 50) {
+export function getConversation(threadId: number, limit: number = 50): ConversationRow[] {
   const db = _open();
   // Check if thread_id column exists to determine query structure
-  const columns = db.prepare("PRAGMA table_info(conversations)").all();
+  const columns = asRows<{ name?: string }>(db.prepare("PRAGMA table_info(conversations)").all());
   const hasThreadIdColumn = columns.some(col => col.name === 'thread_id');
 
   if (hasThreadIdColumn) {
-    return db.prepare(`
+    return asRows<ConversationRow>(db.prepare(`
       SELECT * FROM conversations WHERE thread_id = ? ORDER BY id ASC LIMIT ?
-    `).all(threadId, limit);
+    `).all(threadId, limit));
   } else {
     // Fallback for old structure without thread_id
     // Ensure role column is included with default 'user' value
-    const oldColumns = db.prepare("PRAGMA table_info(conversations)").all();
+    const oldColumns = asRows<{ name?: string }>(db.prepare("PRAGMA table_info(conversations)").all());
     const hasRoleColumn = oldColumns.some(col => col.name === 'role');
-    
+
     const selectSql = hasRoleColumn
       ? `SELECT *, 1 as thread_id FROM conversations ORDER BY id ASC LIMIT ?`
       : `SELECT id, 1 as thread_id, 'user' as role, content FROM conversations ORDER BY id ASC LIMIT ?`;
-    
-    return db.prepare(selectSql).all(limit);
+
+    return asRows<ConversationRow>(db.prepare(selectSql).all(limit));
   }
 }
 
-export function getRecentConversations(limit = 10) {
+export function getRecentConversations(limit: number = 10): ConversationRow[] {
   const db = _open();
   // Check if thread_id column exists to determine query structure
-  const columns = db.prepare("PRAGMA table_info(conversations)").all();
+  const columns = asRows<{ name?: string }>(db.prepare("PRAGMA table_info(conversations)").all());
   const hasThreadIdColumn = columns.some(col => col.name === 'thread_id');
-  
+
   if (hasThreadIdColumn) {
-    return db.prepare(`
+    return asRows<ConversationRow>(db.prepare(`
       SELECT c.*, ct.title as thread_title
       FROM conversations c
       JOIN conversation_threads ct ON c.thread_id = ct.id
       ORDER BY c.id DESC LIMIT ?
-    `).all(limit);
+    `).all(limit));
   } else {
     // Fallback for old structure without thread_id
-    return db.prepare(`
+    return asRows<ConversationRow>(db.prepare(`
       SELECT c.*, NULL as thread_title, 1 as thread_id
       FROM conversations c
       ORDER BY c.id DESC LIMIT ?
-    `).all(limit);
+    `).all(limit));
   }
 }
 
-export function getAllThreads(limit = 20) {
+export function getAllThreads(limit: number = 20): ThreadRow[] {
   const db = _open();
-  return db.prepare(`
+  return asRows<ThreadRow>(db.prepare(`
     SELECT * FROM conversation_threads ORDER BY updated_at DESC LIMIT ?
-  `).all(limit);
+  `).all(limit));
 }
 
-export function getDbPath() {
+export function getDbPath(): string {
   return DB_PATH;
 }
 
-export function saveDecision({ key, value, context }) {
+export function saveDecision({ key, value, context }: { key: string; value: string; context?: string | null }): RunResult {
   const db = _open();
-  return db.prepare(`
+  return asRow<RunResult>(db.prepare(`
     INSERT INTO agent_decisions (key, value, context)
     VALUES (@key, @value, @context)
-  `).run({ key, value, context: context || null });
+  `).run({ key, value, context: context || null }));
 }
 
-export function getRecentDecisions(limit = 5) {
+export function getRecentDecisions(limit: number = 5): DecisionRow[] {
   const db = _open();
-  return db.prepare(`SELECT * FROM agent_decisions ORDER BY id DESC LIMIT ?`).all(limit);
+  return asRows<DecisionRow>(db.prepare(`SELECT * FROM agent_decisions ORDER BY id DESC LIMIT ?`).all(limit));
 }
 
-export function saveSnapshot({ filepath, content, isNewFile = false }) {
+export function saveSnapshot({ filepath, content, isNewFile = false }: { filepath: string; content: string; isNewFile?: boolean }): RunResult {
   const db = _open();
-  return db.prepare(`
+  return asRow<RunResult>(db.prepare(`
    INSERT INTO snapshots (filepath, content, is_new_file)
    VALUES (@filepath, @content, @isNewFile)
-  `).run({ filepath, content: content ?? '', isNewFile: isNewFile ? 1 : 0 });
+  `).run({ filepath, content: content ?? '', isNewFile: isNewFile ? 1 : 0 }));
 }
 
-export function getLatestSnapshot(filepath) {
+export function getLatestSnapshot(filepath: string): SnapshotRow | undefined {
   const db = _open();
-  return db.prepare(`
-   SELECT * FROM snapshots WHERE filepath = ? ORDER BY id DESC LIMIT 1`).get(filepath);
+  return asRow<SnapshotRow | undefined>(db.prepare(`
+   SELECT * FROM snapshots WHERE filepath = ? ORDER BY id DESC LIMIT 1`).get(filepath));
 }
 
-export function listSnapshots() {
+export function listSnapshots(): SnapshotListItem[] {
   const db = _open();
-  return db.prepare(`
+  return asRows<SnapshotListItem>(db.prepare(`
    SELECT filepath, MAX(created_at) as last_snapshot, COUNT(*) as versions
-   FROM snapshots GROUP BY filepath ORDER BY last_snapshot DESC`).all();
+   FROM snapshots GROUP BY filepath ORDER BY last_snapshot DESC`).all());
 }
 
-export function countConversations() {
+export function countConversations(): number {
   const db = _open();
-  return db.prepare(`SELECT COUNT(*) as count FROM conversations`).get().count;
+  return asRow<{ count: number }>(db.prepare(`SELECT COUNT(*) as count FROM conversations`).get()).count;
 }
 
-export function getOldConversations(limit) {
+export function getOldConversations(limit: number): ConversationRow[] {
   const db = _open();
-  return db.prepare(`SELECT * FROM conversations ORDER BY id ASC LIMIT ?`).all(limit);
+  return asRows<ConversationRow>(db.prepare(`SELECT * FROM conversations ORDER BY id ASC LIMIT ?`).all(limit));
 }
 
-export function deleteConversationsByIds(ids) {
+export function deleteConversationsByIds(ids: Array<string | number>): RunResult {
   const db = _open();
   const placeholders = ids.map(() => '?').join(',');
-  return db.prepare(`DELETE FROM conversations WHERE id IN (${placeholders})`).run(...ids);
+  return asRow<RunResult>(db.prepare(`DELETE FROM conversations WHERE id IN (${placeholders})`).run(...ids));
 }
 
-export function saveLearningSummary({ summary, sourceIds }) {
+export function saveLearningSummary({ summary, sourceIds }: { summary: string; sourceIds: unknown }): RunResult {
   const db = _open();
-  return db.prepare(`
+  return asRow<RunResult>(db.prepare(`
     INSERT INTO agent_learning (summary, source_ids)
     VALUES (@summary, @sourceIds)
-  `).run({ summary, sourceIds: JSON.stringify(sourceIds) });
+  `).run({ summary, sourceIds: JSON.stringify(sourceIds) }));
 }
 
 // ── Retrieval (M54) ──────────────────────────────────────────────────────────
@@ -323,57 +399,51 @@ export function saveLearningSummary({ summary, sourceIds }) {
 
 /**
  * Ambil SEMUA keputusan (buat scoring di memory-retrieval).
- * @returns {Array<{id:number, key:string, value:string, context:string|null, created_at:string}>}
  */
-export function getAllDecisions() {
+export function getAllDecisions(): DecisionRow[] {
   const db = _open();
-  return db.prepare(`SELECT * FROM agent_decisions ORDER BY id DESC`).all();
+  return asRows<DecisionRow>(db.prepare(`SELECT * FROM agent_decisions ORDER BY id DESC`).all());
 }
 
 /**
  * Ambil SEMUA ringkasan learning.
- * @returns {Array<{id:number, summary:string, source_ids:string|null, created_at:string}>}
  */
-export function getAllLearningSummaries() {
+export function getAllLearningSummaries(): LearningRow[] {
   const db = _open();
-  return db.prepare(`SELECT * FROM agent_learning ORDER BY id DESC`).all();
+  return asRows<LearningRow>(db.prepare(`SELECT * FROM agent_learning ORDER BY id DESC`).all());
 }
 
 /**
  * Cari keputusan berdasarkan key (exact match, case-insensitive).
- * @param {string} key
- * @returns {Array}
  */
-export function getDecisionsByKey(key) {
+export function getDecisionsByKey(key: string): DecisionRow[] {
   const db = _open();
-  return db.prepare(`SELECT * FROM agent_decisions WHERE LOWER(key) = LOWER(?) ORDER BY id DESC`).all(key);
+  return asRows<DecisionRow>(db.prepare(`SELECT * FROM agent_decisions WHERE LOWER(key) = LOWER(?) ORDER BY id DESC`).all(key));
 }
 
 /**
  * Ambil keputusan yang dibuat setelah timestamp tertentu.
- * @param {string} since - ISO/SQLite datetime
- * @returns {Array}
+ * @param since - ISO/SQLite datetime
  */
-export function getDecisionsSince(since) {
+export function getDecisionsSince(since: string): DecisionRow[] {
   const db = _open();
-  return db.prepare(`SELECT * FROM agent_decisions WHERE created_at >= ? ORDER BY id DESC`).all(since);
+  return asRows<DecisionRow>(db.prepare(`SELECT * FROM agent_decisions WHERE created_at >= ? ORDER BY id DESC`).all(since));
 }
 
 /**
  * Statistik memory — buat diagnosa / test.
- * @returns {{decisions:number, learning:number, conversations:number, snapshots:number}}
  */
-export function getMemoryStats() {
+export function getMemoryStats(): { decisions: number; learning: number; conversations: number; snapshots: number } {
   const db = _open();
   return {
-    decisions: db.prepare(`SELECT COUNT(*) as c FROM agent_decisions`).get().c,
-    learning: db.prepare(`SELECT COUNT(*) as c FROM agent_learning`).get().c,
-    conversations: db.prepare(`SELECT COUNT(*) as c FROM conversations`).get().c,
-    snapshots: db.prepare(`SELECT COUNT(*) as c FROM snapshots`).get().c,
+    decisions: asRow<{ c: number }>(db.prepare(`SELECT COUNT(*) as c FROM agent_decisions`).get()).c,
+    learning: asRow<{ c: number }>(db.prepare(`SELECT COUNT(*) as c FROM agent_learning`).get()).c,
+    conversations: asRow<{ c: number }>(db.prepare(`SELECT COUNT(*) as c FROM conversations`).get()).c,
+    snapshots: asRow<{ c: number }>(db.prepare(`SELECT COUNT(*) as c FROM snapshots`).get()).c,
   };
 }
 
-export function deleteThread(threadId) {
+export function deleteThread(threadId: number): RunResult {
   const db = _open();
-  return db.prepare(`DELETE FROM conversation_threads WHERE id = ?`).run(threadId);
+  return asRow<RunResult>(db.prepare(`DELETE FROM conversation_threads WHERE id = ?`).run(threadId));
 }

@@ -1,6 +1,6 @@
 // M47: evidenceForContract — bukti harus dari aksi terverifikasi, bukan klaim.
-import { evidenceForContract } from '../src/run-task.js';
-import { buildTaskContract, contractBlocksCompletion } from '../src/task-contract.js';
+import { evidenceForContract } from '../src/run-task.ts';
+import { buildTaskContract, contractBlocksCompletion } from '../src/task-contract.ts';
 
 let pass = 0, fail = 0;
 const check = (l, c) => c ? (pass++, console.log(`  PASS ${l}`)) : (fail++, console.log(`  FAIL ${l}`));

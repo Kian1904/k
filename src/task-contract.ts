@@ -6,6 +6,41 @@
 //
 // Written by K'
 
+export type ConstraintKind = 'prohibition' | 'requirement' | 'limit';
+export type RiskLevel = 'low' | 'medium' | 'high';
+
+export interface Constraint {
+  kind: ConstraintKind;
+  text: string;
+}
+
+export interface AcceptanceCriterion {
+  id: string;
+  text: string;
+  source: string;
+  required: boolean;
+}
+
+export interface TaskContract {
+  goal: string;
+  constraints: Constraint[];
+  acceptance: AcceptanceCriterion[];
+  risk: RiskLevel;
+  instruction: string;
+}
+
+export interface CriterionResult {
+  id: string;
+  status: string;
+  evidence?: string;
+}
+
+export interface CompletionGate {
+  blocked: boolean;
+  reason: string;
+  pending: string[];
+}
+
 const MAX_GOAL_LEN = 400;
 
 /** Basa-basi pembuka yang bukan inti instruksi. */
@@ -16,7 +51,7 @@ const FILLER_OPENERS = /^(halo|hai|hi|hey|woi|oy|oyy|pagi|siang|sore|malam|oke|o
  * dianggap constraint. Tanpa ini, brief worker squad ("Jangan kerjakan bagian
  * lain") terbaca sebagai larangan user dan malah memblokir worker itu sendiri.
  */
-const SCAFFOLDING_PATTERNS = [
+const SCAFFOLDING_PATTERNS: RegExp[] = [
   /jangan kerjakan bagian lain/gi,
   /kerjakan tugasmu saja[^.\n]*/gi,
   /konteks task besar dari user:[^\n]*/gi,
@@ -24,29 +59,29 @@ const SCAFFOLDING_PATTERNS = [
   /tugasmu \(role [a-z]+\):/gi,
 ];
 
-function stripScaffolding(text) {
+function stripScaffolding(text: unknown): string {
   let out = String(text == null ? '' : text);
   for (const pattern of SCAFFOLDING_PATTERNS) out = out.replace(pattern, ' ');
   return out;
 }
 
 /** Kalimat yang menandakan larangan. */
-const PROHIBITION_PATTERNS = [
+const PROHIBITION_PATTERNS: RegExp[] = [
   /\b(jangan|jgn|gak boleh|ga boleh|tidak boleh|tidak usah|gausah|gak usah|tanpa)\b[^.,;!?\n]{0,160}/gi,
 ];
 
 /** Kalimat yang menandakan kewajiban. */
-const REQUIREMENT_PATTERNS = [
+const REQUIREMENT_PATTERNS: RegExp[] = [
   /\b(wajib|harus|mesti|must)\b[^.,;!?\n]{0,160}/gi,
 ];
 
 /** Kalimat yang menandakan batas kuantitatif. */
-const LIMIT_PATTERNS = [
+const LIMIT_PATTERNS: RegExp[] = [
   /\b(maksimal|maks|maximum|maksimum|paling banyak|minimal|paling sedikit|hanya|hanya boleh|max)\b[^.,;!?\n]{0,160}/gi,
 ];
 
 /** Kata kunci yang membuat instruksi berisiko tinggi. */
-const HIGH_RISK_WORDS = [
+const HIGH_RISK_WORDS: RegExp[] = [
   /\b(hapus|delete|remove|rm|drop|truncate|wipe|format|reformat)\b/i,
   /\b(sudo|root|chmod\s+777|curl\s+.*\|\s*(ba)?sh)\b/i,
   /\b(push|force|force-push|reset\s+--hard)\b/i,
@@ -58,7 +93,7 @@ const HIGH_RISK_WORDS = [
  * menilai risiko. Tanpa ini, "rapihin auth tapi jangan hapus test" dinilai
  * high-risk padahal user justru MEMINTA agar tidak menghapus.
  */
-function stripProhibitionClauses(text) {
+function stripProhibitionClauses(text: unknown): string {
   return String(text).replace(
     /\b(jangan|jgn|gak boleh|ga boleh|tidak boleh|tidak usah|gausah|gak usah|tanpa)\b[^.,;!?\n]{0,160}/gi,
     ' '
@@ -66,16 +101,16 @@ function stripProhibitionClauses(text) {
 }
 
 /** Kata kunci yang menaikkan risiko ke sedang. */
-const MEDIUM_RISK_WORDS = [
+const MEDIUM_RISK_WORDS: RegExp[] = [
   /\b(edit|tulis|ubah|modify|refactor|rename|move|pindah|install|upgrade)\b/i,
   /\b(git|commit|branch|merge|rebase)\b/i,
 ];
 
-function cleanText(value) {
+function cleanText(value: unknown): string {
   return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
 }
 
-function shortHash(text) {
+function shortHash(text: string): string {
   // FNV-1a 32-bit — cukup buat id deterministik, zero-dependency.
   let hash = 0x811c9dc5;
   const str = String(text);
@@ -88,10 +123,8 @@ function shortHash(text) {
 
 /**
  * Ambil inti instruksi user, bukan basa-basi pembuka.
- * @param {string} instruction
- * @returns {string}
  */
-export function extractGoal(instruction) {
+export function extractGoal(instruction: unknown): string {
   const raw = String(instruction == null ? '' : instruction);
   const lines = raw
     .split('\n')
@@ -110,9 +143,9 @@ export function extractGoal(instruction) {
   return text.length > MAX_GOAL_LEN ? `${text.slice(0, MAX_GOAL_LEN - 1)}…` : text;
 }
 
-function collectMatches(instruction, patterns, kind) {
-  const found = [];
-  const seen = new Set();
+function collectMatches(instruction: unknown, patterns: RegExp[], kind: ConstraintKind): Constraint[] {
+  const found: Constraint[] = [];
+  const seen = new Set<string>();
   for (const pattern of patterns) {
     pattern.lastIndex = 0;
     for (const match of String(instruction).matchAll(pattern)) {
@@ -129,14 +162,12 @@ function collectMatches(instruction, patterns, kind) {
 
 /**
  * Ekstrak constraint dari instruksi: larangan, kewajiban, dan batas kuantitatif.
- * @param {string} instruction
- * @returns {Array<{kind:'prohibition'|'requirement'|'limit', text:string}>}
  */
-export function extractConstraints(instruction) {
+export function extractConstraints(instruction: unknown): Constraint[] {
   const text = stripScaffolding(instruction);
   if (!text.trim()) return [];
 
-  const constraints = [
+  const constraints: Constraint[] = [
     ...collectMatches(text, PROHIBITION_PATTERNS, 'prohibition'),
     ...collectMatches(text, REQUIREMENT_PATTERNS, 'requirement'),
     ...collectMatches(text, LIMIT_PATTERNS, 'limit'),
@@ -146,18 +177,21 @@ export function extractConstraints(instruction) {
   return constraints.filter(c => c.text.split(/\s+/).length >= 2);
 }
 
+export interface AcceptanceInput {
+  instruction?: string;
+  constraints?: Constraint[];
+}
+
 /**
  * Turunkan acceptance criteria dari instruksi + constraint.
  * Kriteria dipakai gerbang selesai: semua harus punya bukti.
- * @param {{instruction?: string, constraints?: Array}} input
- * @returns {Array<{id:string, text:string, source:string, required:boolean}>}
  */
-export function deriveAcceptanceCriteria(input = {}) {
+export function deriveAcceptanceCriteria(input: AcceptanceInput = {}): AcceptanceCriterion[] {
   const instruction = cleanText(input.instruction);
   const constraints = Array.isArray(input.constraints) ? input.constraints : [];
-  const criteria = [];
+  const criteria: AcceptanceCriterion[] = [];
 
-  const push = (text, source) => {
+  const push = (text: string, source: string): void => {
     const id = `ac-${shortHash(`${source}:${text}`)}`;
     if (criteria.some(c => c.id === id)) return;
     criteria.push({ id, text, source, required: true });
@@ -204,10 +238,8 @@ export function deriveAcceptanceCriteria(input = {}) {
 
 /**
  * Tentukan level risiko instruksi.
- * @param {string} instruction
- * @returns {'low'|'medium'|'high'}
  */
-export function assessRisk(instruction) {
+export function assessRisk(instruction: unknown): RiskLevel {
   const text = stripProhibitionClauses(stripScaffolding(instruction));
   if (HIGH_RISK_WORDS.some(re => re.test(text))) return 'high';
   if (MEDIUM_RISK_WORDS.some(re => re.test(text))) return 'medium';
@@ -216,10 +248,8 @@ export function assessRisk(instruction) {
 
 /**
  * Bangun kontrak lengkap dari instruksi user.
- * @param {string} instruction
- * @returns {{goal:string, constraints:Array, acceptance:Array, risk:string, instruction:string}}
  */
-export function buildTaskContract(instruction) {
+export function buildTaskContract(instruction: unknown): TaskContract {
   const raw = String(instruction == null ? '' : instruction);
   const constraints = extractConstraints(raw);
   return {
@@ -233,21 +263,21 @@ export function buildTaskContract(instruction) {
 
 /**
  * Gerbang selesai: apakah kontrak masih memblokir klaim done?
- * @param {{acceptance?: Array}|null} contract
- * @param {Array<{id:string,status:string,evidence?:string}>} results
- * @returns {{blocked:boolean, reason:string, pending:string[]}}
  */
-export function contractBlocksCompletion(contract, results = []) {
+export function contractBlocksCompletion(
+  contract: TaskContract | null | undefined,
+  results: CriterionResult[] = []
+): CompletionGate {
   if (!contract || !Array.isArray(contract.acceptance) || contract.acceptance.length === 0) {
     return { blocked: false, reason: 'tidak ada kontrak aktif', pending: [] };
   }
 
-  const byId = new Map();
+  const byId = new Map<string, CriterionResult>();
   for (const item of Array.isArray(results) ? results : []) {
     if (item && item.id) byId.set(item.id, item);
   }
 
-  const pending = [];
+  const pending: string[] = [];
   for (const criterion of contract.acceptance) {
     const result = byId.get(criterion.id);
     if (!result) {
@@ -271,13 +301,11 @@ export function contractBlocksCompletion(contract, results = []) {
 
 /**
  * Render kontrak jadi teks yang bisa dibaca manusia (CLI/Telegram).
- * @param {object|null} contract
- * @returns {string}
  */
-export function renderContract(contract) {
+export function renderContract(contract: TaskContract | null | undefined): string {
   if (!contract || typeof contract !== 'object') return '';
 
-  const lines = [];
+  const lines: string[] = [];
   if (contract.goal) lines.push(`GOAL: ${contract.goal}`);
   if (contract.risk) lines.push(`RISK: ${contract.risk}`);
 

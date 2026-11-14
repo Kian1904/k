@@ -1,6 +1,5 @@
-// src/providers-registry.js — Provider JSON registry with chmod 600 permission
+// src/providers-registry.ts — Provider JSON registry with chmod 600 permission
 // Storage: .settings.json
-// TS-ready: JSDoc typed
 
 import fs from 'fs';
 import path from 'path';
@@ -12,19 +11,18 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = path.join(__dirname, '..'); // root repo (src/../ = root)
 const SETTINGS_PATH = path.join(CONFIG_DIR, '.settings.json');
 
-/**
- * @typedef {Object} ProviderConfig
- * @property {string} name
- * @property {string} baseUrl
- * @property {string} apiKey
- * @property {string} model
- * @property {boolean} active
- */
+export interface ProviderConfig {
+  name: string;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  active: boolean;
+}
 
 // 3 Default Providers bawaan (seed) — hanya yang terverifikasi jalan (2026-11-14).
 // Dibuang: xkiro-coder (model 404), gemini (key kosong), openrouter (401),
 // mistral (429 rate limit). Lihat SPEC M57.
-const DEFAULT_PROVIDERS = [
+const DEFAULT_PROVIDERS: ProviderConfig[] = [
   {
     name: "xkiro",
     baseUrl: "https://api.xkiro.com/v1",
@@ -51,9 +49,8 @@ const DEFAULT_PROVIDERS = [
 /**
  * Memuat list provider dari file.
  * Melakukan auto-seed jika file belum ada.
- * @returns {ProviderConfig[]}
  */
-export function loadProviders() {
+export function loadProviders(): ProviderConfig[] {
   if (!fs.existsSync(CONFIG_DIR)) {
     fs.mkdirSync(CONFIG_DIR, { recursive: true });
   }
@@ -73,29 +70,29 @@ export function loadProviders() {
     // if the corresponding env var exists (and is truthy), it overrides
     // whatever is stored in settings.json. This makes .env the source of
     // truth for API keys.
-    applyEnvOverrides(parsed);
-    return parsed;
+    applyEnvOverrides(parsed as ProviderConfig[]);
+    return parsed as ProviderConfig[];
   } catch {
     return DEFAULT_PROVIDERS;
   }
 }
 
-function applyEnvOverrides(providers) {
-  const toEnvName = (providerName) =>
+function applyEnvOverrides(providers: ProviderConfig[]): void {
+  const toEnvName = (providerName: string): string =>
     providerName.toUpperCase().replace(/-/g, '_') + '_API_KEY';
 
-  const toModelEnvName = (providerName) =>
+  const toModelEnvName = (providerName: string): string =>
     providerName.toUpperCase().replace(/-/g, '_') + '_MODEL';
 
-  const envNameOverride = { 'xkiro-coder': 'XKIRO_API_KEY' };
-  const modelEnvOverride = { 'xkiro-coder': 'XKIRO_CODER_MODEL' };
+  const envNameOverride: Record<string, string> = { 'xkiro-coder': 'XKIRO_API_KEY' };
+  const modelEnvOverride: Record<string, string> = { 'xkiro-coder': 'XKIRO_CODER_MODEL' };
 
-  const getEnvKey = (providerName) => {
+  const getEnvKey = (providerName: string): string | undefined => {
     const envName = envNameOverride[providerName] || toEnvName(providerName);
     return process.env[envName];
   };
 
-  const getEnvModel = (providerName) => {
+  const getEnvModel = (providerName: string): string | undefined => {
     const envName = modelEnvOverride[providerName] || toModelEnvName(providerName);
     return process.env[envName];
   };
@@ -114,20 +111,19 @@ function applyEnvOverrides(providers) {
 
 /**
  * Menulis list provider dengan atomic write dan aman (chmod 600).
- * @param {ProviderConfig[]} list
  */
-export function saveProviders(list) {
+export function saveProviders(list: ProviderConfig[]): void {
   if (!fs.existsSync(CONFIG_DIR)) {
     fs.mkdirSync(CONFIG_DIR, { recursive: true });
   }
 
   const jsonStr = JSON.stringify(list, null, 2);
-  
+
   // Validasi agar tidak corrupt (bisa di-parse balik)
   try {
     JSON.parse(jsonStr);
   } catch (err) {
-    throw new Error(`Data provider tidak valid untuk stringify: ${err.message}`);
+    throw new Error(`Data provider tidak valid untuk stringify: ${err instanceof Error ? err.message : err}`);
   }
 
   // Atomic write menggunakan temporary file
@@ -138,7 +134,7 @@ export function saveProviders(list) {
   // Set file permission chmod 600 agar hanya owner yang bisa baca/tulis
   try {
     fs.chmodSync(SETTINGS_PATH, 0o600);
-  } catch (err) {
+  } catch {
     // Fallback shell command jika platform butuh chmod CLI
     try {
       execSync(`chmod 600 "${SETTINGS_PATH}"`);
@@ -148,11 +144,19 @@ export function saveProviders(list) {
   }
 }
 
+export interface AddProviderInput {
+  name: string;
+  baseUrl: string;
+  apiKey: string;
+  model?: string;
+  active?: boolean;
+}
+
 /**
  * Tambah provider baru.
  * Auto-append /chat/completions di URL jika bukan Gemini atau jika tidak diakhiri /v1.
  */
-export function addProvider({ name, baseUrl, apiKey, model, active = true }) {
+export function addProvider({ name, baseUrl, apiKey, model, active = true }: AddProviderInput): ProviderConfig {
   const list = loadProviders();
   const existingIdx = list.findIndex(p => p.name === name);
 
@@ -162,7 +166,7 @@ export function addProvider({ name, baseUrl, apiKey, model, active = true }) {
     cleanUrl = cleanUrl.slice(0, -1);
   }
 
-  const newProvider = {
+  const newProvider: ProviderConfig = {
     name: name.trim().toLowerCase(),
     baseUrl: cleanUrl,
     apiKey: apiKey.trim(),
@@ -182,9 +186,8 @@ export function addProvider({ name, baseUrl, apiKey, model, active = true }) {
 
 /**
  * Hapus provider berdasarkan nama.
- * @param {string} name
  */
-export function removeProvider(name) {
+export function removeProvider(name: string): ProviderConfig[] {
   const list = loadProviders();
   const filtered = list.filter(p => p.name !== name.trim().toLowerCase());
   saveProviders(filtered);
@@ -193,9 +196,8 @@ export function removeProvider(name) {
 
 /**
  * Jadikan provider sebagai prioritas pertama (primary) di cascade list.
- * @param {string} name
  */
-export function setPrimary(name) {
+export function setPrimary(name: string): ProviderConfig[] {
   const list = loadProviders();
   const idx = list.findIndex(p => p.name === name.trim().toLowerCase());
   if (idx < 0) throw new Error(`Provider "${name}" tidak ditemukan.`);
@@ -208,10 +210,8 @@ export function setPrimary(name) {
 
 /**
  * Update API Key provider yang sudah ada tanpa mengubah parameter lain.
- * @param {string} name
- * @param {string} newKey
  */
-export function updateApiKey(name, newKey) {
+export function updateApiKey(name: string, newKey: string): ProviderConfig {
   const list = loadProviders();
   const provider = list.find(p => p.name === name.trim().toLowerCase());
   if (!provider) throw new Error(`Provider "${name}" tidak ditemukan.`);

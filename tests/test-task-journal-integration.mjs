@@ -17,7 +17,7 @@ const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'kian-m48-int-'));
 process.env.HOME = TMP_HOME;
 process.env.K_STREAM = '0';
 
-const { runTask } = await import('../src/run-task.js');
+const { runTask } = await import('../src/run-task.ts');
 const { readJournal, replayJournal, listTaskFiles, defaultJournalDir } = await import('../src/task-journal.js');
 
 let pass = 0, fail = 0;

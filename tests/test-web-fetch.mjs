@@ -49,7 +49,7 @@ const check = (label, cond, extra = '') => {
   check('timeout terkontrol', timeout.ok === false && timeout.error === 'timeout');
 
   console.log('\n[4] plan parser — web_fetch');
-  const { planStep } = await import('../src/plan.js');
+  const { planStep } = await import('../src/plan.ts');
   const ctx = { instruction: 'cek cuaca', fileSnapshot: '', history: [], agentMd: '', recentMemory: '', availableTools: [], webSearchCount: 1 };
   const step = await planStep(async () => 'REASONING: snippet kurang\nACTION: web_fetch\nURL: https://bmkg.go.id/cuaca', ctx);
   check('ACTION web_fetch diparse', step.action === 'web_fetch' && step.url === 'https://bmkg.go.id/cuaca');

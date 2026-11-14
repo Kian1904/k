@@ -7,7 +7,7 @@ import path from 'node:path';
 import {
   TASK_STATUS, createJournal, appendEntry, readJournal, replayJournal,
   canTransition, isTerminalStatus,
-} from '../src/task-journal.js';
+} from '../src/task-journal.ts';
 import { planResume, isResumable, buildResumeInstruction } from '../src/experimental/task-resume.js';
 
 let pass = 0, fail = 0;

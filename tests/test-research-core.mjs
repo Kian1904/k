@@ -1,7 +1,7 @@
 // M37-M41 RED: research engine, evidence schema, provider health, budget, compaction.
 import { buildEvidencePacket, rankSources, runResearchPlan, packetFromHistory, renderPacket, buildEvidenceFallback } from '../src/research-engine.js';
-import { createProviderHealth } from '../src/provider-health.js';
-import { createTaskBudget } from '../src/task-budget.js';
+import { createProviderHealth } from '../src/provider-health.ts';
+import { createTaskBudget } from '../src/task-budget.ts';
 import { compactResearchContext } from '../src/research-context.js';
 
 let pass = 0, fail = 0;

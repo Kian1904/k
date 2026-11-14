@@ -1,4 +1,4 @@
-// src/approval.js — Aturan approval/destruktif yang DIPAKAI BERSAMA
+// src/approval.ts — Aturan approval/destruktif yang DIPAKAI BERSAMA
 // oleh REPL terminal dan bot Telegram, biar perilakunya identik.
 //
 // Dipindah dari repl.js (M17) supaya jalur Telegram gak duplikat regex
@@ -6,7 +6,7 @@
 //
 // Written by K'
 
-export const ALWAYS_ASK_PATTERNS = [
+export const ALWAYS_ASK_PATTERNS: readonly RegExp[] = [
   /\brm\b/, /\bsudo\b/, /\bchmod\b/, /\bdd\b/,
   /\bnpm\s+uninstall\b/, /\bpkg\s+uninstall\b/, /\bkill\b/
 ];
@@ -14,9 +14,7 @@ export const ALWAYS_ASK_PATTERNS = [
 /**
  * True kalau command shell ini WAJIB ditanya tiap kali (gak boleh
  * auto-approved lewat "allow for session").
- * @param {string} command
- * @returns {boolean}
  */
-export function isDangerous(command) {
+export function isDangerous(command: string): boolean {
   return ALWAYS_ASK_PATTERNS.some(p => p.test(command));
 }

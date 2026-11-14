@@ -13,7 +13,7 @@ const ROOT = path.join(__dirname, '..');
 const SETTINGS = path.join(ROOT, '.settings.json');
 
 const { plan, parsePlan } = await import('../src/orchestrator.js');
-const { askWithFallback } = await import('../src/providers.js');
+const { askWithFallback } = await import('../src/providers.ts');
 
 let pass = 0, fail = 0;
 const check = (l, c, x = '') => c ? (pass++, console.log(`  ✓ ${l}`)) : (fail++, console.log(`  ✗ ${l}${x ? ' — ' + x : ''}`));

@@ -1,5 +1,5 @@
 // M44 RED: internal checklist + verifier gate sebelum done diterima.
-import { createTaskState, allCompleted } from '../src/task-state.js';
+import { createTaskState, allCompleted } from '../src/task-state.ts';
 
 let pass = 0, fail = 0;
 const check = (l, c) => c ? (pass++, console.log(`  PASS ${l}`)) : (fail++, console.log(`  FAIL ${l}`));

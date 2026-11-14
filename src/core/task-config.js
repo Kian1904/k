@@ -1,7 +1,7 @@
 import { composeAgentPrompt, filterToolsForAgent } from '../agents.js';
-import { createTaskBudget } from '../task-budget.js';
+import { createTaskBudget } from '../task-budget.ts';
 import { readEnv } from '../env.js';
-import { renderContract } from '../task-contract.js';
+import { renderContract } from '../task-contract.ts';
 
 const DEFAULT_MAX_LOOPS = 25;
 

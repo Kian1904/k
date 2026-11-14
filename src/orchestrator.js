@@ -13,9 +13,9 @@
 // Written by K'
 
 import { AGENTS, getAgent } from './agents.js';
-import { runTask } from './run-task.js';
+import { runTask } from './run-task.ts';
 import { reviewSquadResult } from './squad-review.js';
-import { askWithFallback } from './providers.js';
+import { askWithFallback } from './providers.ts';
 
 /** @type {string|null} nama agent aktif; null = generic (perilaku lama persis) */
 let activeAgentName = null;

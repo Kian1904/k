@@ -1,17 +1,43 @@
-// src/providers.js — Dynamic multi-provider cascade reading from settings.json
+// src/providers.ts — Dynamic multi-provider cascade reading from settings.json
 
-import { loadProviders } from './providers-registry.js';
-import { createProviderHealth } from './provider-health.js';
+import { loadProviders, type ProviderConfig } from './providers-registry.ts';
+import { createProviderHealth } from './provider-health.ts';
 
 // M39: circuit breaker per provider. 429/rate-limit = cooldown, jangan dipanggil
 // berulang-ulang sampai semua provider ikut tenggelam.
 export const providerHealth = createProviderHealth({ cooldownMs: 60000 });
 
+// ── Tipe dasar cascade ───────────────────────────────────────────────────────
+
+/** Callback streaming: dipanggil per potongan teks yang datang. */
+export type TokenCallback = (token: string) => void;
+
+/**
+ * Fungsi ask satu provider. Selalu resolve string (boleh kosong);
+ * throw kalau provider gagal — cascade yang putuskan fallback.
+ */
+export type ProviderAskFn = (
+  systemPrompt: string,
+  userPrompt: string,
+  onToken?: TokenCallback
+) => Promise<string>;
+
+export interface DynamicProvider {
+  key: string;
+  name: string;
+  fn: ProviderAskFn;
+}
+
+export interface ProviderNameEntry {
+  key: string;
+  label: string;
+}
+
 // ── Adapter: OpenAI-compatible provider ──────────────────────────────────────
 // onToken: opsional. Kalau dikasih, teks di-stream ke caller sambil tetep
 // dikumpulin utuh sebagai return value (jadi caller lama gak terpengaruh).
-function makeOpenAICompatible({ name, baseUrl, apiKey, model }) {
-  return async function ask(systemPrompt, userPrompt, onToken) {
+function makeOpenAICompatible({ name, baseUrl, apiKey, model }: Pick<ProviderConfig, 'name' | 'baseUrl' | 'apiKey' | 'model'>): ProviderAskFn {
+  return async function ask(systemPrompt: string, userPrompt: string, onToken?: TokenCallback): Promise<string> {
     // Bangun URL lewat URL object, BUKAN concat string: baseUrl yang sudah punya
     // query string (mis. `...?mode=x`) bakal rusak kalau di-concat (query string
     // ke-append SETELAH /chat/completions). URL object nanganin path + query bener.
@@ -24,7 +50,7 @@ function makeOpenAICompatible({ name, baseUrl, apiKey, model }) {
     // No-auth provider (apiKey kosong): JANGAN kirim header Authorization sama
     // sekali — endpoint anonim (mis. OVHcloud) kadang nolak request yang bawa
     // Bearer kosong/salah. Backward compatible: provider ber-key tetap dikirim.
-    const headers = { 'Content-Type': 'application/json' };
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (apiKey) headers['Authorization'] = 'Bearer ' + apiKey;
 
     const useStream = typeof onToken === 'function';
@@ -82,7 +108,7 @@ function makeOpenAICompatible({ name, baseUrl, apiKey, model }) {
       return content;
     }
 
-    const reader = res.body.getReader();
+    const reader = res.body!.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
     let full = '';
@@ -95,7 +121,7 @@ function makeOpenAICompatible({ name, baseUrl, apiKey, model }) {
 
       // SSE: pisah per baris, tiap data-line diawali "data: ".
       const lines = buffer.split('\n');
-      buffer = lines.pop(); // sisa baris yang belum lengkap, simpan buat iterasi berikutnya
+      buffer = lines.pop() as string; // sisa baris yang belum lengkap, simpan buat iterasi berikutnya
 
       for (const line of lines) {
         const trimmed = line.trim();
@@ -131,7 +157,14 @@ function makeOpenAICompatible({ name, baseUrl, apiKey, model }) {
 // ── Adapter: Gemini (beda endpoint shape) ────────────────────────────────────
 // Gemini streaming pakai ?alt=sse; di sini sengaja non-streaming dulu biar
 // sederhana — Gemini jarang jadi primary di cascade ini.
-async function askGeminiDynamic(baseUrl, apiKey, model, systemPrompt, userPrompt, onToken) {
+async function askGeminiDynamic(
+  baseUrl: string,
+  apiKey: string,
+  model: string,
+  systemPrompt: string,
+  userPrompt: string,
+  onToken?: TokenCallback
+): Promise<string> {
   if (!apiKey) throw new Error('API key Gemini kosong di settings.json');
 
   const url = `${baseUrl}/v1beta/models/${model}:generateContent?key=${apiKey}`;
@@ -153,14 +186,14 @@ async function askGeminiDynamic(baseUrl, apiKey, model, systemPrompt, userPrompt
 }
 
 // ── Runtime model switch state ───────────────────────────────────────────────
-let _primaryKey = null;
-export function setModelPrimary(key) { _primaryKey = key; }
-export function getModelPrimary() { return _primaryKey; }
+let _primaryKey: string | null = null;
+export function setModelPrimary(key: string): void { _primaryKey = key; }
+export function getModelPrimary(): string | null { return _primaryKey; }
 
-export const fallbackState = { lastProvider: null };
+export const fallbackState: { lastProvider: string | null } = { lastProvider: null };
 
 // ── Build active provider list from settings.json ────────────────────────────
-export function getDynamicProviders() {
+export function getDynamicProviders(): DynamicProvider[] {
   const providersData = loadProviders();
   return providersData
     .filter(p => p.active)
@@ -173,7 +206,7 @@ export function getDynamicProviders() {
         key: p.name,
         name: p.name.toUpperCase(),
         fn: isGemini
-          ? (sys, usr, onToken) => askGeminiDynamic(p.baseUrl, p.apiKey, p.model, sys, usr, onToken)
+          ? (sys: string, usr: string, onToken?: TokenCallback) => askGeminiDynamic(p.baseUrl, p.apiKey, p.model, sys, usr, onToken)
           : makeOpenAICompatible({ name: p.name, baseUrl: p.baseUrl, apiKey: p.apiKey, model: p.model })
       };
     });
@@ -183,7 +216,7 @@ export function getDynamicProviders() {
 // PENTING: jangan evaluasi loadProviders() di top-level. ESM hoisting bisa
 // menjalankan module ini SEBELUM `dotenv/config` selesai → process.env kosong →
 // semua apiKey/model jadi kosong (bug: cascade mati total). Jadikan lazy.
-export function getProviderNames() {
+export function getProviderNames(): ProviderNameEntry[] {
   return loadProviders().map(p => ({
     key: p.name,
     label: `${p.name.toUpperCase()} (${p.name})`
@@ -191,10 +224,10 @@ export function getProviderNames() {
 }
 
 // Backward-compat: Proxy yang dievaluasi saat diakses, bukan saat import.
-export const PROVIDER_NAMES = new Proxy([], {
+export const PROVIDER_NAMES: ProviderNameEntry[] = new Proxy<ProviderNameEntry[]>([] as ProviderNameEntry[], {
   get(_t, prop) {
     const list = getProviderNames();
-    const v = list[prop];
+    const v = (list as unknown as Record<string | symbol, unknown>)[prop];
     return typeof v === 'function' ? v.bind(list) : v;
   },
   has(_t, prop) { return prop in getProviderNames(); },
@@ -210,8 +243,13 @@ export const PROVIDER_NAMES = new Proxy([], {
 // nyampur output provider gagal + provider berikutnya, token yang sudah
 // keluar dihitung (emitted) dan cascade berhenti nge-stream ke terminal
 // begitu ada provider yang sukses (dia yang menang).
-export async function raceProviders(providerList, systemPrompt, userPrompt, onToken) {
-  const errors = [];
+export async function raceProviders(
+  providerList: DynamicProvider[],
+  systemPrompt: string,
+  userPrompt: string,
+  onToken?: TokenCallback
+): Promise<string> {
+  const errors: string[] = [];
   for (const p of providerList) {
     if (!providerHealth.isAvailable(p.key)) {
       errors.push(`${p.name}: cooldown aktif (rate limit sebelumnya)`);
@@ -223,16 +261,17 @@ export async function raceProviders(providerList, systemPrompt, userPrompt, onTo
       fallbackState.lastProvider = p.name;
       return result;
     } catch (err) {
-      errors.push(`${p.name}: ${err.message.slice(0, 150)}`);
-      if (/429|rate limit|too many requests|retry-after/i.test(err.message)) {
-        const retryAfterMatch = err.message.match(/retry-after[^\d]*(\d+)/i);
+      const e = err as Error;
+      errors.push(`${p.name}: ${e.message.slice(0, 150)}`);
+      if (/429|rate limit|too many requests|retry-after/i.test(e.message)) {
+        const retryAfterMatch = e.message.match(/retry-after[^\d]*(\d+)/i);
         providerHealth.recordFailure(p.key, {
           status: 429,
           retryAfter: retryAfterMatch ? Number(retryAfterMatch[1]) : 0,
         });
         console.log(`[CIRCUIT] ${p.name} rate-limited (429) — cooldown 60 detik.`);
       }
-      console.log(`[FALLBACK] ${p.name} gagal (${err.message.slice(0, 200)}) — coba provider berikutnya...`);
+      console.log(`[FALLBACK] ${p.name} gagal (${e.message.slice(0, 200)}) — coba provider berikutnya...`);
     }
   }
   fallbackState.lastProvider = null;
@@ -242,7 +281,11 @@ export async function raceProviders(providerList, systemPrompt, userPrompt, onTo
 // ── Main entry with /model override ─────────────────────────────────────────
 // askWithFallback(sys, usr)            → string (perilaku lama, dipakai test)
 // askWithFallback(sys, usr, { onToken }) → string + streaming ke callback
-export async function askWithFallback(systemPrompt, userPrompt, opts) {
+export async function askWithFallback(
+  systemPrompt: string,
+  userPrompt: string,
+  opts?: { onToken?: TokenCallback }
+): Promise<string> {
   const onToken = opts && typeof opts.onToken === 'function' ? opts.onToken : undefined;
   let order = getDynamicProviders();
 

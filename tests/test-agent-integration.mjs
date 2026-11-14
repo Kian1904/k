@@ -17,9 +17,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
 const SETTINGS = path.join(ROOT, '.settings.json');
 
-const { runTask } = await import('../src/run-task.js');
+const { runTask } = await import('../src/run-task.ts');
 const { AGENTS } = await import('../src/agents.js');
-const { createThread } = await import('../src/db.js');
+const { createThread } = await import('../src/db.ts');
 
 // Pakai thread NYATA — caller asli (REPL/Telegram) selalu kirim threadId, jadi
 // jalur {threadId,role,content} di logStep yang kita tes adalah jalur produksi.

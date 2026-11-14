@@ -1,4 +1,4 @@
-// src/routing.js — Auto-routing: task biasa vs squad (multi-agent).
+// src/routing.ts — Auto-routing: task biasa vs squad (multi-agent).
 //
 // PRINSIP DESAIN: cuma route ke squad kalau ada BUKTI KUAT. Kalau ragu,
 // jatuh ke single-agent. Alasan: squad manggil `plan()` (1 panggilan LLM)
@@ -12,8 +12,29 @@
 //
 // Written by K'
 
+export type RouteDestination = 'squad' | 'single';
+export type RouteConfidence = 'high' | 'medium' | 'low';
+
+export interface RouteSignals {
+  sequences: string[];
+  cross: string[];
+  reviews: string[];
+  research: string[];
+  volumes: string[];
+  simple: boolean;
+  length: number;
+}
+
+export interface RouteVerdict {
+  route: RouteDestination;
+  confidence: RouteConfidence;
+  shouldAsk: boolean;
+  signals: RouteSignals;
+  reason: string;
+}
+
 /** Penanda ada DUA pekerjaan atau lebih yang diurutkan. */
-const SEQUENCE_MARKERS = [
+const SEQUENCE_MARKERS: RegExp[] = [
   /\blalu\b/i,
   /\bterus\b/i,
   /\bsetelah\s+itu\b/i,
@@ -32,7 +53,7 @@ const SEQUENCE_MARKERS = [
 ];
 
 /** Penanda task butuh LINTAS DISIPLIN (riset + koding, dst). */
-const CROSS_DISCIPLINE_MARKERS = [
+const CROSS_DISCIPLINE_MARKERS: RegExp[] = [
   /\briset\b[\s\S]{0,120}\b(bikin|buat|tulis|implementasi|koding|kode)\b/i,
   /\b(bikin|buat|tulis|implementasi|koding|kode)\b[\s\S]{0,120}\briset\b/i,
   /\bcari\s+tahu\b[\s\S]{0,120}\b(bikin|buat|tulis|implementasi)\b/i,
@@ -43,7 +64,7 @@ const CROSS_DISCIPLINE_MARKERS = [
 ];
 
 /** Penanda review/verifikasi yang biasanya butuh agent kedua. */
-const REVIEW_MARKERS = [
+const REVIEW_MARKERS: RegExp[] = [
   /\breview\b/i,
   /\buji\s+(ulang|lagi)\b/i,
   /\bverifikasi\b/i,
@@ -57,7 +78,7 @@ const REVIEW_MARKERS = [
  * bukan "analisis" generik — "analisis performa query" bisa dijawab satu agent.
  * Ini SELALU dipasangkan dengan shouldAsk: true (lihat routeTask langkah 3b).
  */
-const RESEARCH_MARKERS = [
+const RESEARCH_MARKERS: RegExp[] = [
   /\briset\b/i,
   /\bresearch\b/i,
   /\bcari\s+tahu\b/i,
@@ -68,7 +89,7 @@ const RESEARCH_MARKERS = [
 ];
 
 /** Penanda task besar — indikatif, tapi gak cukup sendirian. */
-const VOLUME_MARKERS = [
+const VOLUME_MARKERS: RegExp[] = [
   /\bproject\b/i,
   /\bproyek\b/i,
   /\bfitur\s+baru\b/i,
@@ -82,7 +103,7 @@ const VOLUME_MARKERS = [
  * Penanda task SIMPEL — kalau ada ini, JANGAN route ke squad walaupun
  * ada marker urutan. Contoh: "baca file X terus ringkas" itu satu agent aja cukup.
  */
-const SIMPLE_TASK_MARKERS = [
+const SIMPLE_TASK_MARKERS: RegExp[] = [
   /^\s*(baca|lihat|tampilkan|list|ls|cat|cek|apa isi)\b/i,
   /^\s*(jalankan|run|jalanin)\s+\S+\s*$/i,
   /^\s*(kirim|send|post)\b/i,
@@ -94,12 +115,10 @@ const HEAVY_LENGTH = 160;
 
 /**
  * Hitung sinyal yang ketemu di teks.
- * @param {string} text
- * @returns {{sequences:string[], cross:string[], reviews:string[], volumes:string[], simple:boolean, length:number}}
  */
-export function collectSignals(text) {
+export function collectSignals(text: unknown): RouteSignals {
   const s = String(text || '');
-  const pick = (list) => list.filter(re => re.test(s)).map(re => re.source);
+  const pick = (list: RegExp[]): string[] => list.filter(re => re.test(s)).map(re => re.source);
   return {
     sequences: pick(SEQUENCE_MARKERS),
     cross: pick(CROSS_DISCIPLINE_MARKERS),
@@ -113,17 +132,8 @@ export function collectSignals(text) {
 
 /**
  * Putuskan mau route ke mana.
- *
- * @param {string} instruction
- * @returns {{
- *   route: 'squad'|'single',
- *   confidence: 'high'|'medium'|'low',
- *   shouldAsk: boolean,
- *   signals: object,
- *   reason: string
- * }}
  */
-export function routeTask(instruction) {
+export function routeTask(instruction: unknown): RouteVerdict {
   const signals = collectSignals(instruction);
 
   // 1. Task simpel yang jelas → jangan pernah ke squad, titik.
@@ -196,8 +206,7 @@ export function routeTask(instruction) {
 
 /**
  * Format ringkas hasil routing buat ditampilin ke user.
- * @param {ReturnType<typeof routeTask>} verdict
  */
-export function describeRouting(verdict) {
+export function describeRouting(verdict: RouteVerdict): string {
   return `${verdict.route.toUpperCase()} (${verdict.confidence}) — ${verdict.reason}`;
 }

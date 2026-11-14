@@ -1,12 +1,105 @@
+// src/plan.ts — LLM step planner: bangun prompt, parse balasan jadi action.
 import { SYSTEM_PROMPT } from './prompts/system.js';
 import { compactHistory } from './context-compaction.js';
 
 const DEBUG = process.argv.includes('--debug');
-const dbg = (...args) => { if (DEBUG) console.log('[DEBUG:plan]', ...args); };
+const dbg = (...args: unknown[]) => { if (DEBUG) console.log('[DEBUG:plan]', ...args); };
+
+/** Signature askFn: biasanya askWithFallback, tapi test boleh pakai mock. */
+export type AskFn = (
+  systemPrompt: string,
+  userPrompt: string,
+  opts?: { onToken?: (token: string) => void }
+) => Promise<string>;
+
+/** Nama action yang dikenali parser (urutan di regex ACTION: sama persis). */
+export type PlanActionName =
+  | 'edit' | 'write' | 'append' | 'mkdir' | 'bash' | 'done' | 'read'
+  | 'list_dir' | 'remember' | 'mcp_call' | 'web_search' | 'web_fetch'
+  | 'chat' | 'delete' | 'rename' | 'move' | 'delegate';
+
+/**
+ * Satu langkah hasil parse balasan LLM. Field opsional karena isinya
+ * bergantung pada `action` (bash → command, read → target/offset, dst).
+ */
+export interface PlanStep {
+  action: PlanActionName;
+  reasoning: string;
+  summary?: string;
+  command?: string;
+  target?: string;
+  offset?: number;
+  limit?: number;
+  dest?: string;
+  key?: string;
+  value?: string;
+  tool?: string;
+  toolArgs?: Record<string, unknown>;
+  query?: string;
+  url?: string;
+  reply?: string;
+  agent?: string;
+  task?: string;
+  content?: string;
+  new_content?: string;
+}
+
+/**
+ * Entry history itu heterogen: bentuknya beda per action (bash punya
+ * result {code,stdout,stderr}, mcp_call/web_* punya result string, chat punya
+ * reply, dst). Field yang polimorfik sengaja diakses longgar.
+ */
+export interface PlanHistoryEntry {
+  action?: string;
+  target?: string;
+  dest?: string;
+  content?: string;
+  listing?: string;
+  reply?: string;
+  approved?: boolean;
+  condition?: string;
+  text?: string;
+  command?: string;
+  key?: string;
+  value?: string;
+  summary?: string;
+  query?: string;
+  provider?: string;
+  url?: string;
+  tool?: string;
+  /** string utk mcp_call/web_search/web_fetch, {code,stdout,stderr} utk bash. */
+  result?: any;
+  [key: string]: unknown;
+}
+
+export interface PlanStepContext {
+  instruction: string;
+  fileSnapshot: string;
+  history: PlanHistoryEntry[];
+  agentMd?: string | null;
+  recentMemory?: Array<{ key?: string; value?: string }> | null;
+  availableTools?: Array<{
+    name: string;
+    description?: string;
+    inputSchema?: {
+      properties?: Record<string, { description?: string; type?: string }>;
+      required?: string[];
+    };
+    [key: string]: unknown;
+  }> | null;
+  webSearchCount?: number;
+  systemPromptOverride?: string;
+}
+
+export type PlanRetryResult =
+  | { ok: true; step: PlanStep; attempts: number }
+  | { ok: false; lastError: string | null; attempts: number; raw: string | null };
+
+interface StepErrorLike extends Error { raw?: string }
 
 /** Bikin Error yang nempel balasan mentah model, biar retry bisa nunjukin ke model. */
-function stepError(msg, raw) {
-  const e = new Error(raw === undefined ? msg : `${msg}\n`, raw);
+function stepError(msg: string, raw?: string): StepErrorLike {
+  const e = new Error(raw === undefined ? msg : `${msg}\n`, raw as unknown as ErrorOptions) as StepErrorLike;
   e.raw = raw;
   return e;
 }
@@ -25,28 +118,29 @@ function stepError(msg, raw) {
  * jadi model dapat kesempatan kedua (dan ketiga). Ini "self-correcting" yang
  * beneran: bukan nyembunyiin error, tapi minta model benerin.
  *
- * @param {Function} askFn
- * @param {Object} ctx - argumen buat planStep
- * @param {{maxAttempts?:number, onRetry?:Function}} [opts]
- * @returns {Promise<{ok:true, step:Object, attempts:number} | {ok:false, lastError:string, attempts:number, raw:string|null}>}
- *   Selalu resolve — TIDAK pernah throw. Pemanggil tinggal cek ok.
+ * Selalu resolve — TIDAK pernah throw. Pemanggil tinggal cek ok.
  */
-export async function planStepWithRetry(askFn, ctx, { maxAttempts = 3, onRetry } = {}) {
-  let lastError = null;
-  let lastRaw = null;
+export async function planStepWithRetry(
+  askFn: AskFn,
+  ctx: PlanStepContext,
+  { maxAttempts = 3, onRetry }: { maxAttempts?: number; onRetry?: (attempt: number, maxAttempts: number, message: string) => void } = {}
+): Promise<PlanRetryResult> {
+  let lastError: string | null = null;
+  let lastRaw: string | null = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       const step = await planStep(askFn, ctx);
       return { ok: true, step, attempts: attempt };
     } catch (err) {
-      lastError = err.message;
-      lastRaw = err.raw !== undefined ? err.raw : null;
-      dbg(`planStep gagal (percobaan ${attempt}/${maxAttempts}):`, err.message.slice(0, 200));
+      const e = err as StepErrorLike;
+      lastError = e.message;
+      lastRaw = e.raw !== undefined ? e.raw : null;
+      dbg(`planStep gagal (percobaan ${attempt}/${maxAttempts}):`, e.message.slice(0, 200));
 
       if (attempt === maxAttempts) break;
       if (onRetry) {
-        try { onRetry(attempt, maxAttempts, err.message); } catch { /* onRetry gak boleh matiin retry */ }
+        try { onRetry(attempt, maxAttempts, e.message); } catch { /* onRetry gak boleh matiin retry */ }
       }
 
       // Kasih tau model APA yang salah dan gimana yang bener. Tanpa ini,
@@ -67,7 +161,7 @@ export async function planStepWithRetry(askFn, ctx, { maxAttempts = 3, onRetry }
   return { ok: false, lastError, attempts: maxAttempts, raw: lastRaw };
 }
 
-export function buildHistoryText(history) {
+export function buildHistoryText(history: PlanHistoryEntry[]): string {
   if (history.length === 0) return '(belum ada langkah)';
   return history.map((h, i) => {
     if (h.action === 'read') {
@@ -77,7 +171,7 @@ export function buildHistoryText(history) {
       return `Langkah ${i + 1}: LIST_DIR ${h.target}\n${h.listing}`;
     }
     if (h.action === 'chat') {
-      return `Langkah ${i + 1}: CHAT — "${h.reply.slice(0, 80)}${h.reply.length > 80 ? '...' : ''}"`;
+      return `Langkah ${i + 1}: CHAT — "${h.reply!.slice(0, 80)}${h.reply!.length > 80 ? '...' : ''}"`;
     }
     if (h.action === 'edit' || h.action === 'write' || h.action === 'append' || h.action === 'mkdir') {
       return `Langkah ${i + 1}: EDIT ${h.target} — ${h.approved ? 'diterapkan' : 'DITOLAK user'}`;
@@ -108,14 +202,14 @@ export function buildHistoryText(history) {
       return `Langkah ${i + 1}: MCP_CALL ${h.tool} — hasil:\n${truncated}`;
     }
     if (h.action === 'web_search') {
-      const truncated = h.summary.length > 800 ? `${h.summary.slice(0, 800)}... [truncated]` : h.summary;
+      const truncated = h.summary!.length > 800 ? `${h.summary!.slice(0, 800)}... [truncated]` : h.summary;
       return `Langkah ${i + 1}: WEB_SEARCH "${h.query}" (via ${h.provider || 'gagal'}) — hasil:\n${truncated}`;
     }
     if (h.action === 'web_fetch') {
       // Halaman cuaca/harga sering punya navigasi panjang di awal dan data
       // penting di bagian bawah. Ambil head + tail, jangan head doang.
-      const truncated = h.summary.length > 8000
-        ? `${h.summary.slice(0, 3800)}\n...[bagian tengah dipotong]...\n${h.summary.slice(-3800)}`
+      const truncated = h.summary!.length > 8000
+        ? `${h.summary!.slice(0, 3800)}\n...[bagian tengah dipotong]...\n${h.summary!.slice(-3800)}`
         : h.summary;
       return `Langkah ${i + 1}: WEB_FETCH "${h.url}" — isi halaman:\n${truncated}`;
     }
@@ -124,7 +218,9 @@ export function buildHistoryText(history) {
   }).join('\n');
 }
 
-export async function planStep(askFn, { instruction, fileSnapshot, history, agentMd, recentMemory, availableTools, webSearchCount, systemPromptOverride }) {
+export async function planStep(askFn: AskFn, {
+  instruction, fileSnapshot, history, agentMd, recentMemory, availableTools, webSearchCount, systemPromptOverride,
+}: PlanStepContext): Promise<PlanStep> {
   // systemPromptOverride dipakai oleh agent ber-role (lihat src/agents.js) untuk
   // MENAMBAH prompt spesifik role + pembatasan aksi.
   //
@@ -147,7 +243,7 @@ export async function planStep(askFn, { instruction, fileSnapshot, history, agen
       let line = `- ${t.name}: ${t.description}`;
       if (t.inputSchema && t.inputSchema.properties) {
         const params = Object.entries(t.inputSchema.properties).map(([k, v]) => {
-          const req = (t.inputSchema.required || []).includes(k) ? ' (wajib)' : '';
+          const req = (t.inputSchema!.required || []).includes(k) ? ' (wajib)' : '';
           return `${k}${req}: ${v.description || v.type || ''}`;
         }).join(', ');
         if (params) line += ` | PARAMS: {${params}}`;
@@ -185,8 +281,8 @@ Kerjakan task tersebut sekarang — langsung pilih ACTION yang paling logis.`;
   if (!actionMatch) {
     throw stepError(`Respons LLM tidak punya ACTION yang valid.\n`, raw);
   }
-  const action = actionMatch[1];
- 
+  const action = actionMatch[1] as PlanActionName;
+
   if (action === 'done') {
     const summaryMatch = raw.match(/SUMMARY:\s*(.*)/);
     return { action, reasoning, summary: summaryMatch ? summaryMatch[1].trim() : '' };
@@ -203,7 +299,7 @@ Kerjakan task tersebut sekarang — langsung pilih ACTION yang paling logis.`;
     if (!targetMatch) throw stepError(`ACTION read tapi tidak ada TARGET.\n`, raw);
     const offsetMatch = raw.match(/OFFSET:\s*(-?\d+)/);
     const limitMatch = raw.match(/LIMIT:\s*(-?\d+)/);
-    const step = { action, reasoning, target: targetMatch[1].trim() };
+    const step: PlanStep = { action, reasoning, target: targetMatch[1].trim() };
     // Nilai gak masuk akal (negatif / nol) DIBUANG, bukan dipaksa jadi angka
     // aneh — biar readFileRange pakai default-nya sendiri. Batas atas 2000
     // baris biar satu halaman gak pernah membanjiri konteks.
@@ -224,7 +320,7 @@ Kerjakan task tersebut sekarang — langsung pilih ACTION yang paling logis.`;
   if (action === 'delete' || action === 'rename' || action === 'move') {
     const targetMatch = raw.match(/TARGET:\s*(.*)/);
     if (!targetMatch) throw stepError(`ACTION ${action} tapi tidak ada TARGET.\n`, raw);
-    const step = { action, reasoning, target: targetMatch[1].trim() };
+    const step: PlanStep = { action, reasoning, target: targetMatch[1].trim() };
     if (action !== 'delete') {
       const destMatch = raw.match(/DEST:\s*(.*)/);
       if (!destMatch) throw stepError(`ACTION ${action} butuh DEST (tujuan).\n`, raw);
@@ -239,15 +335,15 @@ Kerjakan task tersebut sekarang — langsung pilih ACTION yang paling logis.`;
   if (!keyMatch || !valueMatch) throw stepError(`ACTION remember tapi KEY/VALUE tidak lengkap.\n`, raw);
     return { action, reasoning, key: keyMatch[1].trim(), value: valueMatch[1].trim() };
   }
-  
+
   if (action === 'mcp_call') {
   const toolMatch = raw.match(/TOOL:\s*(.*)/);
   const paramsMatch = raw.match(/PARAMS:\s*(\{[\s\S]*\})/);
   if (!toolMatch) throw stepError(`ACTION mcp_call tapi tidak ada TOOL.\n`, raw);
-  let toolArgs = {};
+  let toolArgs: Record<string, unknown> = {};
   if (paramsMatch) {
     try { toolArgs = JSON.parse(paramsMatch[1].trim()); }
-    catch (e) { throw stepError(`PARAMS bukan JSON valid: ${paramsMatch[1]}`); }
+    catch { throw stepError(`PARAMS bukan JSON valid: ${paramsMatch[1]}`); }
   }
   return { action, reasoning, tool: toolMatch[1].trim(), toolArgs };
 }

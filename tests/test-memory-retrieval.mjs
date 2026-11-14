@@ -8,7 +8,7 @@ import path from 'node:path';
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'kian-mem-test-'));
 process.env.HOME = TMP; // db.js pakai os.homedir()
 
-const db = await import('../src/db.js');
+const db = await import('../src/db.ts');
 const { retrieveRelevant, formatMemoryContext, tokenize, buildIdf, scoreRelevance, recencyBoost } = await import('../src/memory-retrieval.js');
 
 let pass = 0, fail = 0;

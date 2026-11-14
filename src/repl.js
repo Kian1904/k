@@ -3,7 +3,7 @@
 import readline from 'readline';
 import fs from 'fs';
 import path from 'path';
-import { askWithFallback, PROVIDER_NAMES, setModelPrimary, getModelPrimary } from './providers.js';
+import { askWithFallback, PROVIDER_NAMES, setModelPrimary, getModelPrimary } from './providers.ts';
 import { runCasual } from './run-casual.js';
 import { runInstruction, getActiveAgent, setActiveAgent, listAgents, plan, executePlan } from './orchestrator.js';
 import { discoverTools } from '../mcp/client.js';
@@ -18,11 +18,11 @@ import { handleModel } from './commands/model.js';
 import { handleUsage } from './commands/usage.js';
 import { handleConnect } from './commands/connect.js';
 import { handleAuth } from './commands/auth.js'; // BARU
-import { isDangerous } from './approval.js';
+import { isDangerous } from './approval.ts';
 import { MODES, normalizeMode, MODE_DESCRIPTIONS } from './modes.js';
 import { createApprovalController, createSessionStats } from './core/repl-session.js';
 import { handleRollback } from './core/rollback.js';
-import { routeTask, describeRouting } from './optional/routing.js';
+import { routeTask, describeRouting } from './optional/routing.ts';
 import { reviewPlan, MAX_REPLANS } from './plan-review.js';
 
 const DEBUG = process.argv.includes('--debug');
@@ -142,7 +142,7 @@ async function startREPL() {
   print('info', 'Ketik instruksi. TAB untuk autocomplete /command.');
   blank();
 
-  const { createThread, logStep, getConversation } = await import('./db.js');
+  const { createThread, logStep, getConversation } = await import('./db.ts');
   let threadId = createThread();
   print('info', `Thread #${threadId} dibuat untuk sesi ini.`);
   if (shell) shell.api.setState({ thread: threadId });
@@ -187,7 +187,7 @@ async function startREPL() {
     /* if (instruction.toLowerCase().startsWith('/rollback')) {
       const filepath = instruction.split(' ')[1];
       if (!filepath) {
-        const { listSnapshots } = await import('./db.js');
+        const { listSnapshots } = await import('./db.ts');
         const snaps = listSnapshots();
         if (snaps.length === 0) {
           print('rollback', 'Belum ada snapshot tersimpan.');
@@ -198,7 +198,7 @@ async function startREPL() {
         continue;
       }
 
-      const { getLatestSnapshot } = await import('./db.js');
+      const { getLatestSnapshot } = await import('./db.ts');
       const snap = getLatestSnapshot(filepath);
       if (!snap) {
         print('rollback', `Tidak ada snapshot untuk ${filepath}.`);
@@ -596,7 +596,7 @@ async function startREPL() {
 
     // /save - save conversation to DB as named conversation
     if (instruction.toLowerCase() === '/save') {
-      const { updateThreadTitle } = await import('./db.js');
+      const { updateThreadTitle } = await import('./db.ts');
       const title = await ask('  Masukkan judul untuk menyimpan percakapan ini: ');
       if (!title.trim()) {
         print('info', 'Judul kosong, percakapan tidak disimpan.');
@@ -609,7 +609,7 @@ async function startREPL() {
 
     // /load - load conversation from DB (list and select)
     if (instruction.toLowerCase() === '/load') {
-      const { getAllThreads } = await import('./db.js');
+      const { getAllThreads } = await import('./db.ts');
       const threads = getAllThreads(10); // Get last 10 threads
 
       if (threads.length === 0) {

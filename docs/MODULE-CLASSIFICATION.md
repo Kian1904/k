@@ -4,12 +4,12 @@ Evidence snapshot: runtime imports were inspected with `search_files`; focused r
 
 ## CORE
 
-- `src/run-task.js` — primary single-agent coordinator
-- `src/providers.js`, `src/plan.js` — model and action protocol
+- `src/run-task.ts` — primary single-agent coordinator
+- `src/providers.ts`, `src/plan.ts` — model and action protocol
 - `src/file-ops.js`, `src/utils/fs.js`, `src/bash.js` — workspace/shell primitives
 - `src/verifier.js`, `src/core/completion-gate.js` — verification/completion
-- `src/db.js`, `src/task-journal.js` — persistence
-- `src/approval.js`, `src/approval-queue.js` — permission handling
+- `src/db.ts`, `src/task-journal.ts` — persistence
+- `src/approval.ts`, `src/approval-queue.js` — permission handling
 - `src/core/*` — pure/execution boundaries now called by the coordinator
 
 ## OPTIONAL
@@ -17,7 +17,7 @@ Evidence snapshot: runtime imports were inspected with `search_files`; focused r
 - `src/optional/delegation.js` → `src/delegate-cli.js`
 - `src/optional/recovery.js` → `src/recovery.js`
 - `src/optional/research.js` → research engine/context
-- `src/optional/routing.js` → `src/routing.js`
+- `src/optional/routing.ts` → `src/routing.ts`
 - `src/orchestrator.js`, squad UI, MCP catalog, Telegram adapter
 
 Optional adapters are reachable by user-facing flows but are not part of the minimal single-agent contract.

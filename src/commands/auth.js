@@ -1,6 +1,6 @@
 // src/commands/auth.js — Kelola provider AI via CLI (/auth)
 
-import { addProvider, removeProvider, setPrimary, updateApiKey, loadProviders } from '../providers-registry.js';
+import { addProvider, removeProvider, setPrimary, updateApiKey, loadProviders } from '../providers-registry.ts';
 import { print, printBlock, blank } from '../ui.js';
 
 /**

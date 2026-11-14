@@ -21,8 +21,8 @@ function check(label, cond, extra = '') {
 }
 
 console.log('\n[1] Import & state');
-check('repl.js import routeTask dari routing.js',
-  /import\s*\{[^}]*routeTask[^}]*\}\s*from\s*['"]\.\/optional\/routing\.js['"]/.test(src));
+check('repl.js import routeTask dari routing.ts',
+  /import\s*\{[^}]*routeTask[^}]*\}\s*from\s*['"]\.\/optional\/routing\.ts['"]/.test(src));
 check('ada state autoRoute', /let\s+autoRoute\s*=/.test(src));
 check('autoRoute default OFF (harus readEnv("AUTOROUTE") === "1" buat nyala)',
   /readEnv\(['"]AUTOROUTE['"]\)\s*===\s*['"]1['"]/.test(src));

@@ -11,7 +11,7 @@
 //
 // Written by K'
 
-import { routeTask, collectSignals, describeRouting } from '../src/routing.js';
+import { routeTask, collectSignals, describeRouting } from '../src/routing.ts';
 
 let pass = 0, fail = 0;
 function check(label, cond, extra = '') {

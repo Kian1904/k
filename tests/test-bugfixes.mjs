@@ -17,8 +17,8 @@ const ROOT = path.join(__dirname, '..');
 const SETTINGS = path.join(ROOT, '.settings.json');
 const CWD = process.cwd();
 
-const { runTask } = await import('../src/run-task.js');
-const db = await import('../src/db.js');
+const { runTask } = await import('../src/run-task.ts');
+const db = await import('../src/db.ts');
 const { showDiff } = await import('../src/diff.js');
 
 let pass = 0, fail = 0;

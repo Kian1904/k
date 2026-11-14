@@ -24,12 +24,14 @@ export const TASK_STATUS = Object.freeze({
   FAILED: 'failed',
   CANCELLED: 'cancelled',
   PAUSED: 'paused',
-});
+} as const);
 
-const TERMINAL = new Set([TASK_STATUS.COMPLETED, TASK_STATUS.FAILED, TASK_STATUS.CANCELLED]);
+export type TaskStatus = (typeof TASK_STATUS)[keyof typeof TASK_STATUS];
+
+const TERMINAL: ReadonlySet<string> = new Set([TASK_STATUS.COMPLETED, TASK_STATUS.FAILED, TASK_STATUS.CANCELLED]);
 
 /** Transisi status yang sah. Terminal tidak pernah bisa dibangunkan. */
-const TRANSITIONS = {
+const TRANSITIONS: Record<string, readonly TaskStatus[]> = {
   [TASK_STATUS.QUEUED]: [TASK_STATUS.PLANNING, TASK_STATUS.RUNNING, TASK_STATUS.BLOCKED, TASK_STATUS.CANCELLED, TASK_STATUS.FAILED],
   [TASK_STATUS.PLANNING]: [TASK_STATUS.AWAITING_APPROVAL, TASK_STATUS.RUNNING, TASK_STATUS.BLOCKED, TASK_STATUS.CANCELLED, TASK_STATUS.FAILED],
   [TASK_STATUS.AWAITING_APPROVAL]: [TASK_STATUS.RUNNING, TASK_STATUS.CANCELLED, TASK_STATUS.BLOCKED],
@@ -43,20 +45,20 @@ const TRANSITIONS = {
   [TASK_STATUS.CANCELLED]: [],
 };
 
-export function isTerminalStatus(status) {
-  return TERMINAL.has(status);
+export function isTerminalStatus(status?: string): boolean {
+  return TERMINAL.has(status as string);
 }
 
-export function canTransition(from, to) {
+export function canTransition(from?: string, to?: string): boolean {
   if (!from || !to) return false;
   const allowed = TRANSITIONS[from];
   if (!Array.isArray(allowed)) return false;
-  return allowed.includes(to);
+  return allowed.includes(to as TaskStatus);
 }
 
 // ── Redaksi secret ──────────────────────────────────────────────────────────
 
-const SECRET_PATTERNS = [
+const SECRET_PATTERNS: ReadonlyArray<[RegExp, string]> = [
   [/\b(sk|rk)-[A-Za-z0-9_-]{16,}/g, '[REDACTED]'],
   [/\bgsk_[A-Za-z0-9]{16,}/g, '[REDACTED]'],
   [/\boc_sk_[A-Za-z0-9]{16,}/g, '[REDACTED]'],
@@ -70,37 +72,78 @@ const SECRET_PATTERNS = [
  * Buang nilai secret dari teks/objek sebelum masuk journal.
  * Kunci (nama variabel) dipertahankan supaya jejak audit tetap berguna.
  */
-export function redactSecrets(value) {
+export function redactSecrets<T>(value: T): T {
   if (typeof value === 'string') {
-    let out = value;
+    let out: string = value;
     for (const [pattern, replacement] of SECRET_PATTERNS) out = out.replace(pattern, replacement);
-    return out;
+    return out as T;
   }
-  if (Array.isArray(value)) return value.map(redactSecrets);
+  if (Array.isArray(value)) return value.map(redactSecrets) as T;
   if (value && typeof value === 'object') {
-    const out = {};
+    const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) out[k] = redactSecrets(v);
-    return out;
+    return out as T;
   }
   return value;
 }
 
 // ── Path & nama file ────────────────────────────────────────────────────────
 
-export function defaultJournalDir() {
+export function defaultJournalDir(): string {
   return path.join(os.homedir(), '.kian_data', 'tasks');
 }
 
-function safeTaskId(taskId) {
+function safeTaskId(taskId: unknown): string {
   return String(taskId).replace(/[^A-Za-z0-9._-]/g, '_');
 }
 
-export function taskPath(dir, taskId) {
+export function taskPath(dir: string, taskId: string): string {
   return path.join(dir, `${safeTaskId(taskId)}.jsonl`);
 }
 
-function nowIso() {
+function nowIso(): string {
   return new Date().toISOString();
+}
+
+// ── Journal entry & handle ──────────────────────────────────────────────────
+
+/**
+ * Entry journal sengaja longgar (index signature): tiap `type` punya field
+ * berbeda dan reader harus toleran terhadap entry lama/baru.
+ */
+export interface JournalEntry {
+  seq?: number;
+  at?: string;
+  type?: string;
+  taskId?: string | null;
+  goal?: string;
+  status?: string;
+  meta?: Record<string, unknown>;
+  action?: string;
+  target?: string;
+  command?: string;
+  verified?: boolean;
+  error?: string;
+  id?: string;
+  evidence?: string;
+  text?: string;
+  [key: string]: unknown;
+}
+
+export interface JournalHandle {
+  dir: string;
+  taskId: string;
+  path: string;
+  entry: JournalEntry;
+  lastSeq: number;
+}
+
+export interface CreateJournalOptions {
+  dir?: string;
+  taskId: string;
+  goal?: string;
+  status?: string;
+  meta?: Record<string, unknown>;
 }
 
 // ── Journal writer ──────────────────────────────────────────────────────────
@@ -109,12 +152,18 @@ function nowIso() {
  * Buat journal baru untuk satu task. Menulis entry header secara sinkron
  * supaya kalau proses mati tepat setelah ini, jejaknya tetap ada.
  */
-export function createJournal({ dir = defaultJournalDir(), taskId, goal = '', status = TASK_STATUS.QUEUED, meta = {} } = {}) {
+export function createJournal({
+  dir = defaultJournalDir(),
+  taskId,
+  goal = '',
+  status = TASK_STATUS.QUEUED,
+  meta = {},
+}: Partial<CreateJournalOptions> = {}): JournalHandle {
   if (!taskId) throw new Error('createJournal butuh taskId');
   fs.mkdirSync(dir, { recursive: true });
   const filePath = taskPath(dir, taskId);
 
-  const entry = {
+  const entry: JournalEntry = {
     seq: 1,
     at: nowIso(),
     type: 'task_start',
@@ -132,10 +181,10 @@ export function createJournal({ dir = defaultJournalDir(), taskId, goal = '', st
  * Kalau disk penuh / gagal tulis, JANGAN crash — journal tidak boleh mematikan
  * task yang sedang jalan.
  */
-export function appendEntry(journal, entry = {}) {
+export function appendEntry(journal: JournalHandle | null | undefined, entry: Partial<JournalEntry> = {}): JournalEntry | null {
   if (!journal || !journal.path) return null;
   const seq = (journal.lastSeq || 0) + 1;
-  const final = redactSecrets({
+  const final: JournalEntry = redactSecrets({
     seq,
     at: nowIso(),
     ...entry,
@@ -155,7 +204,7 @@ export function appendEntry(journal, entry = {}) {
  * Baca semua entry valid. Baris rusak (mis. terpotong saat crash) di-skip,
  * bukan bikin seluruh journal gagal dibaca.
  */
-export function readJournal(filePath) {
+export function readJournal(filePath: string): JournalEntry[] {
   try {
     if (!fs.existsSync(filePath)) return [];
   } catch { return []; }
@@ -163,12 +212,12 @@ export function readJournal(filePath) {
   let raw = '';
   try { raw = fs.readFileSync(filePath, 'utf8'); } catch { return []; }
 
-  const entries = [];
+  const entries: JournalEntry[] = [];
   for (const line of raw.split('\n')) {
     const trimmed = line.trim();
     if (!trimmed) continue;
     try {
-      const parsed = JSON.parse(trimmed);
+      const parsed = JSON.parse(trimmed) as JournalEntry;
       if (parsed && typeof parsed === 'object') entries.push(parsed);
     } catch {
       // Baris rusak: lanjut. Ini justru inti dari crash-safety.
@@ -178,12 +227,34 @@ export function readJournal(filePath) {
   return entries;
 }
 
+export interface JournalAction {
+  action?: string;
+  target?: string;
+  command?: string;
+  verified: boolean;
+  error?: string;
+  at?: string;
+}
+
+export interface ReplayState {
+  taskId: string | null;
+  goal: string;
+  status: string | undefined;
+  actions: JournalAction[];
+  acceptance: Record<string, { status?: string; evidence?: string }>;
+  notes: Array<{ text?: string; at?: string }>;
+  lastAction: JournalAction | null;
+  verifiedCount: number;
+  unverifiedCount: number;
+  startedAt: string | null;
+  updatedAt: string | null;
+}
+
 /**
  * Bangun ulang state task dari entry journal.
- * @param {Array} entries
  */
-export function replayJournal(entries = []) {
-  const state = {
+export function replayJournal(entries: JournalEntry[] = []): ReplayState {
+  const state: ReplayState = {
     taskId: null,
     goal: '',
     status: undefined,
@@ -216,7 +287,7 @@ export function replayJournal(entries = []) {
     }
 
     if (entry.type === 'action') {
-      const action = {
+      const action: JournalAction = {
         action: entry.action,
         target: entry.target,
         command: entry.command,
@@ -244,11 +315,23 @@ export function replayJournal(entries = []) {
   return state;
 }
 
+export interface TaskSummary {
+  taskId: string | null;
+  goal: string;
+  status: string | undefined;
+  actions: number;
+  lastAction: JournalAction | null;
+  verifiedCount: number;
+  unverifiedCount: number;
+  startedAt: string | null;
+  updatedAt: string | null;
+  terminal: boolean;
+}
+
 /**
  * Ringkasan ringkas untuk UI/CLI/Telegram.
- * @returns {object|null}
  */
-export function taskSummaryFromJournal(filePath) {
+export function taskSummaryFromJournal(filePath: string): TaskSummary | null {
   const entries = readJournal(filePath);
   if (entries.length === 0) return null;
   const state = replayJournal(entries);
@@ -267,7 +350,7 @@ export function taskSummaryFromJournal(filePath) {
 }
 
 /** Daftar file journal di sebuah folder. */
-export function listTaskFiles(dir = defaultJournalDir()) {
+export function listTaskFiles(dir: string = defaultJournalDir()): string[] {
   try {
     if (!fs.existsSync(dir)) return [];
     return fs.readdirSync(dir)
