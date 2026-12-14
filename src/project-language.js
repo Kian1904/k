@@ -1,7 +1,7 @@
 // M31: project language detection, deterministic and evidence-based.
 import fs from 'fs';
 import path from 'path';
-import { getWorkspaceRoot } from './core/workspace.js';
+import { getWorkspaceRoot } from './core/workspace.ts';
 
 const RULES = [
   { language: 'typescript', files: ['*.ts', '*.tsx'], markers: ['tsconfig.json'], score: 4 },

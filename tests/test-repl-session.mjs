@@ -1,4 +1,4 @@
-import { createSessionStats, createApprovalController } from '../src/core/repl-session.js';
+import { createSessionStats, createApprovalController } from '../src/core/repl-session.ts';
 let pass = 0; let fail = 0;
 const check = (label, ok) => ok ? (pass++, console.log(`PASS ${label}`)) : (fail++, console.log(`FAIL ${label}`));
 const session = createSessionStats(); session.trackProvider('mock'); session.trackAction('read'); session.trackAction('read');

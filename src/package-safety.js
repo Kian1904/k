@@ -6,7 +6,7 @@
 //
 // Written by K'
 
-import { callGo, goAvailable, goBridgeStatus as _goStatus } from './core/go-bridge.js';
+import { callGo, goAvailable, goBridgeStatus as _goStatus } from './core/go-bridge.ts';
 
 const DEBUG = process.argv.includes('--debug');
 const dbg = (...args) => { if (DEBUG) console.log('[DEBUG:safety]', ...args); };
@@ -127,7 +127,7 @@ async function checkPkg(name) {
 
   // 1. Cek via apt-cache search
   try {
-    const { runCommand } = await import('./bash.js');
+    const { runCommand } = await import('./bash.ts');
     const result = await runCommand(`apt-cache search "^${name}$"`);
     dbg(`apt-cache result: "${result.stdout.trim().slice(0, 80)}"`);
     if (result.stdout.trim()) {

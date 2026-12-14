@@ -1,4 +1,4 @@
-import { buildBashHistory, formatBashOutput } from '../src/core/bash-actions.js';
+import { buildBashHistory, formatBashOutput } from '../src/core/bash-actions.ts';
 
 let pass = 0;
 let fail = 0;

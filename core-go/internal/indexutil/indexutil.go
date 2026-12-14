@@ -10,6 +10,7 @@ package indexutil
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -91,4 +92,64 @@ func FindSymbol(symbols []Symbol, query string) []Symbol {
 		}
 	}
 	return out
+}
+
+// SKIP_DIRS — HARUS sama dengan versi JS. Walk tidak masuk ke folder ini.
+var SkipDirs = map[string]bool{
+	"node_modules": true,
+	".git":         true,
+	".qwen":        true,
+	"dist":         true,
+	"build":        true,
+	"coverage":     true,
+}
+
+var DefaultExts = []string{".js", ".mjs", ".ts", ".tsx", ".jsx"}
+
+// CollectFiles — kumpulkan semua file yang bisa di-index (rekursif).
+//
+// Catatan oracle: JS memakai fs.readdirSync yang mengembalikan entri dalam
+// urutan filesystem (biasanya terurut di ext4/tmpfs). Go os.ReadDir SUDAH
+// mengurutkan berdasarkan nama. Keduanya sama untuk kasus normal, tapi urutan
+// hasil bisa beda kalau filesystem mengembalikan urutan lain ke JS. Karena itu
+// test oracle membandingkan sebagai SET, bukan urutan mentah.
+func CollectFiles(root string, exts []string) []string {
+	if len(exts) == 0 {
+		exts = DefaultExts
+	}
+	out := []string{}
+	var walk func(dir string)
+	walk = func(dir string) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				if SkipDirs[e.Name()] {
+					continue
+				}
+				walk(filepath.Join(dir, e.Name()))
+			} else if hasAnySuffix(e.Name(), exts) {
+				out = append(out, filepath.Join(dir, e.Name()))
+			}
+		}
+	}
+	walk(root)
+	return out
+}
+
+func hasAnySuffix(name string, exts []string) bool {
+	for _, x := range exts {
+		if strings.HasSuffix(name, x) {
+			return true
+		}
+	}
+	return false
+}
+
+// FindSymbolQuery — cari simbol dari DAFTAR FILE (baca sendiri, lalu cari).
+// Dipakai bridge: payload cuma path + query, bukan seluruh index (bisa besar).
+func FindSymbolQuery(files []string, query string) []Symbol {
+	return FindSymbol(BuildIndex(files).Symbols, query)
 }

@@ -1,5 +1,5 @@
 // Core boundary: evidence mapping must not require the 1,000-line task loop.
-import { evidenceForContract } from '../src/core/evidence.js';
+import { evidenceForContract } from '../src/core/evidence.ts';
 
 let pass = 0;
 let fail = 0;

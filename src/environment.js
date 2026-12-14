@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { getWorkspaceRoot } from './core/workspace.js';
+import { getWorkspaceRoot } from './core/workspace.ts';
 const execFileAsync = promisify(execFile);
 
 export function defineEnvironment(input = {}) {

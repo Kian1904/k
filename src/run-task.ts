@@ -6,23 +6,23 @@ import { askWithFallback, fallbackState } from './providers.ts';
 import { planStepWithRetry, buildHistoryText } from './plan.ts';
 import { showDiff } from './diff.js';
 import { logStep, saveDecision, getRecentDecisions, saveSnapshot } from './db.ts';
-import { executeBash } from './core/execution/bash.js';
-import { executeSafeMutation, executeDestructive, lintWrittenFile } from './core/execution/files.js';
-import { executeSearch, executeFetch } from './core/execution/web.js';
-import { executeMcp } from './core/execution/mcp.js';
+import { executeBash } from './core/execution/bash.ts';
+import { executeSafeMutation, executeDestructive, lintWrittenFile } from './core/execution/files.ts';
+import { executeSearch, executeFetch } from './core/execution/web.ts';
+import { executeMcp } from './core/execution/mcp.ts';
 import { focusWebText } from './web-fetch.js';
-import { verifyAction } from './verifier.js';
+import { verifyAction } from './verifier.ts';
 import { print, printBlock, sep, blank, actionIndicator } from './ui.js';
 import { readFileSafe, readFileRange, listDirSafe, isSafePath } from './utils/fs.js';
-import { inspectTarget, describeTarget, rejectReason, rejectWriteReason } from './file-ops.js';
+import { inspectTarget, describeTarget, rejectReason, rejectWriteReason } from './file-ops.ts';
 import { preflightEnvironment } from './environment.js';
-import { executeDelegate } from './core/execution/delegate.js';
+import { executeDelegate } from './core/execution/delegate.ts';
 import { allCompleted, type TaskState } from './task-state.ts';
 import { contractBlocksCompletion, type TaskContract } from './task-contract.ts';
 import { TASK_STATUS } from './task-journal.ts';
-import { decideBashRecovery, recoveryHint } from './core/execution/recovery.js';
+import { decideBashRecovery, recoveryHint } from './core/execution/recovery.ts';
 import { detectTestRunner, buildTestCommand, parseTestOutput } from './test-orchestrator.js';
-import { runReview } from './review-engine.js';
+import { runReview } from './review-engine.ts';
 import { wrapUntrusted } from './prompt-shield.js';
 import { readEnv } from './env.js';
 import { packetFromHistory, buildEvidenceFallback, compactResearchContext } from './optional/research.js';
@@ -30,22 +30,22 @@ import { packetFromHistory, buildEvidenceFallback, compactResearchContext } from
 const DEBUG = process.argv.includes('--debug');
 const dbg = (...args: unknown[]) => { if (DEBUG) console.log('[DEBUG:task]', ...args); };
 
-/** Evidence mapping lives in src/core/evidence.js. */
-import { evidenceForContract } from './core/evidence.js';
-import { createTaskContext } from './core/task-context.js';
-import { discoverWorkspaceRoot, getWorkspaceRoot, resolveWorkspacePath } from './core/workspace.js';
-import { createTaskRuntimeConfig } from './core/task-config.js';
+/** Evidence mapping lives in src/core/evidence.ts. */
+import { evidenceForContract } from './core/evidence.ts';
+import { createTaskContext } from './core/task-context.ts';
+import { discoverWorkspaceRoot, getWorkspaceRoot, resolveWorkspacePath } from './core/workspace.ts';
+import { createTaskRuntimeConfig } from './core/task-config.ts';
 import { checkAllowedAction } from './core/action-policy.ts';
-import { executeRead, executeListDir } from './core/execution/read.js';
-import { executeRemember } from './core/execution/memory.js';
-import { buildBashHistory, formatBashOutput } from './core/bash-actions.js';
-import { buildMutationPlan, buildMutationHistory } from './core/file-mutation.js';
-import { buildEditHistory, buildDestructiveHistory, buildMcpHistory, buildChatHistory, buildRememberHistory, buildReadHistory, buildListHistory, buildDelegateHistory } from './core/action-results.js';
-import { buildEditPlan, buildDestructivePlan, destructiveVerb, formatDestructivePreview } from './core/file-execution.js';
-import { buildDelegateRequest, buildMcpRequest, buildSearchRecord, buildFetchRecord, normalizeDelegateError } from './core/external-actions.js';
-import { collectUrls, chooseOfficialUrl, buildForcedResearchPrompt } from './core/web-planning.js';
-import { historyError, historyCondition, historyNote } from './core/history-actions.js';
-import { evaluateCompletion } from './core/completion-gate.js';
+import { executeRead, executeListDir } from './core/execution/read.ts';
+import { executeRemember } from './core/execution/memory.ts';
+import { buildBashHistory, formatBashOutput } from './core/bash-actions.ts';
+import { buildMutationPlan, buildMutationHistory } from './core/file-mutation.ts';
+import { buildEditHistory, buildDestructiveHistory, buildMcpHistory, buildChatHistory, buildRememberHistory, buildReadHistory, buildListHistory, buildDelegateHistory } from './core/action-results.ts';
+import { buildEditPlan, buildDestructivePlan, destructiveVerb, formatDestructivePreview } from './core/file-execution.ts';
+import { buildDelegateRequest, buildMcpRequest, buildSearchRecord, buildFetchRecord, normalizeDelegateError } from './core/external-actions.ts';
+import { collectUrls, chooseOfficialUrl, buildForcedResearchPrompt } from './core/web-planning.ts';
+import { historyError, historyCondition, historyNote } from './core/history-actions.ts';
+import { evaluateCompletion } from './core/completion-gate.ts';
 export { evidenceForContract };
 
 // ── Tipe kontrak runTask ─────────────────────────────────────────────────────
@@ -60,7 +60,7 @@ export interface TaskTool {
   [key: string]: unknown;
 }
 
-/** Statistik sesi dari core/repl-session.js. */
+/** Statistik sesi dari core/repl-session.ts. */
 export interface TaskStats {
   tasks: number;
   [key: string]: unknown;
@@ -74,7 +74,7 @@ interface RunTaskAgentConfig {
   [key: string]: unknown;
 }
 
-/** Kontrak askApproval dari core/repl-session.js. */
+/** Kontrak askApproval dari core/repl-session.ts. */
 export type ApprovalAskFn = (
   what: string,
   opts?: { forceAsk?: boolean }
@@ -249,6 +249,12 @@ export async function runTask(
         const detected = detectTestRunner({ root: getWorkspaceRoot() });
         if (detected) {
           const cmd = buildTestCommand(detected);
+          // buildTestCommand bisa balikin null kalau runner tidak dikenal.
+          // Dulu hasilnya langsung dieksekusi → agent menjalankan command
+          // literal "null" dan test selalu dianggap gagal. Sekarang dilewati.
+          if (!cmd) {
+            print('warn', `M51: tidak ada command test untuk runner "${detected.runner}" — dilewati.`);
+          } else {
           print('info', `M51 test orchestrator: menjalankan ${cmd}`);
           try {
             const result = await executeBash(cmd);
@@ -278,6 +284,7 @@ export async function runTask(
           } catch (err: any) {
             journalLog({ type: 'action', action: 'test', verified: false, error: err.message });
             print('error', `test orchestrator gagal: ${err.message}`);
+          }
           }
         }
       }
@@ -326,7 +333,7 @@ export async function runTask(
       blank();
       printBlock(step.reply);
       blank();
-      pushHistory(buildChatHistory(step.reply));
+      pushHistory(buildChatHistory(step.reply as string));
       if (threadId) {
         logStep({ threadId, role: 'assistant', content: step.reply, actionType: 'chat', reasoning: step.reasoning });
       }
@@ -347,11 +354,11 @@ export async function runTask(
       // Offset/limit opsional dari model: kalau dia mau lanjut baca file gede,
       // dia bisa set step.limit + step.offset. Default 400 baris dengan nomor
       // baris — biar bug di baris 500 KELIHATAN, gak ketutup truncate 2000 char.
-      const readResult = executeRead(step.target, step.offset || 1, step.limit || 400);
+      const readResult = executeRead(step.target as string, step.offset || 1, step.limit || 400);
       const { result: r, label, content: preview } = readResult;
       print('read', label);
       printBlock(preview);
-      pushHistory(buildReadHistory(step.target, preview, { start: r.start, end: r.end, total: r.totalLines }));
+      pushHistory(buildReadHistory(step.target as string, preview, { start: r.start, end: r.end, total: r.totalLines }));
       if (threadId) {
         logStep({ threadId, role: 'assistant', content: `Read file: ${step.target}\n${preview}`, actionType: 'read', reasoning: step.reasoning });
       }
@@ -374,9 +381,9 @@ export async function runTask(
     // --- REMEMBER ---
     if (step.action === 'remember') {
       actionIndicator('remember', step.key);
-      executeRemember(step.key, step.value, instruction);
+      executeRemember(step.key as string, step.value as string, instruction);
       print('remember', `${step.key}: ${step.value}`);
-      pushHistory(buildRememberHistory(step.key, step.value));
+      pushHistory(buildRememberHistory(step.key as string, step.value as string));
       if (threadId) {
         logStep({ threadId, role: 'assistant', content: `Remembered: ${step.key} = ${step.value}`, actionType: 'remember', reasoning: step.reasoning });
       }
@@ -404,11 +411,11 @@ export async function runTask(
         pushHistory({ action: 'delegate', agent: step.agent, task: step.task, approved: true, verified: false, error });
         continue;
       }
-      const delegateRequest = buildDelegateRequest(step.agent, step.task, getWorkspaceRoot());
+      const delegateRequest = buildDelegateRequest(step.agent as string, step.task as string, getWorkspaceRoot());
       const result = await executeDelegate(delegateRequest.agent, delegateRequest.task, delegateRequest.options);
       if (result.ok) {
         print('delegate_ok', `${step.agent}: ${result.summary.slice(0, 2000)}`);
-        pushHistory(buildDelegateHistory(step.agent, step.task, { summary: result.summary, artifacts: result.artifacts || [], changed_files: result.changed_files || [], tests: result.tests || [], tests_passed: result.tests_passed === true, approved: true, verified: result.verified === true }));
+        pushHistory(buildDelegateHistory(step.agent as string, step.task as string, { summary: result.summary, artifacts: result.artifacts || [], changed_files: result.changed_files || [], tests: result.tests || [], tests_passed: result.tests_passed === true, approved: true, verified: result.verified === true }));
       } else {
         const delegateError = normalizeDelegateError(result);
         print('delegate_err', `${step.agent}: ${delegateError}`);
@@ -423,11 +430,11 @@ export async function runTask(
       actionIndicator('mcp_call', step.tool);
       print('mcp', `Memanggil tool: ${step.tool}`);
       try {
-        const mcpRequest = buildMcpRequest(step.tool, step.toolArgs);
+        const mcpRequest = buildMcpRequest(step.tool as string, step.toolArgs);
         const result = await executeMcp(mcpRequest.tool, mcpRequest.args, toolsForAgent);
         print('mcp', 'Hasil:');
         printBlock(result.slice(0, 2500) + (result.length > 500 ? '...' : ''));
-        pushHistory(buildMcpHistory(step.tool, wrapUntrusted(result, 'mcp_call', step.tool)));
+        pushHistory(buildMcpHistory(step.tool as string, wrapUntrusted(result, 'mcp_call', step.tool)));
         if (threadId) {
           logStep({ threadId, role: 'assistant', content: `Called tool: ${step.tool}\nResult: ${result.slice(0, 500)}${result.length > 500 ? '...' : ''}`, actionType: 'mcp_call', detail: { tool: step.tool, result }, reasoning: step.reasoning });
         }
@@ -465,7 +472,7 @@ export async function runTask(
         const chosen = chooseOfficialUrl(candidates);
         if (chosen && budget.consume('fetch')) {
           print('info', `Batas search tercapai — ambil isi sumber: ${chosen}`);
-          const page = await executeFetch(chosen);
+          const page = await executeFetch(chosen as string);
           if (page.ok) {
             pushHistory({ action: 'web_fetch', url: page.url, summary: wrapUntrusted(focusWebText(page.text, instruction).slice(0, 30000), 'web_fetch', page.url) });
             actionIndicator('web_fetch', chosen);
@@ -502,12 +509,12 @@ export async function runTask(
 
       print('web_search', step.query);
       try {
-        const { provider, results } = await executeSearch(step.query) as { provider: string; results: Array<{ url: string; title: string; snippet: string }> };
+        const { provider, results } = await executeSearch(step.query as string) as { provider: string; results: Array<{ url: string; title: string; snippet: string }> };
         print('sources', results.length ? results.map(r => r.url).join('\n') : '(tidak ada hasil)');
         const summary = results
           .map((r, idx) => `[${idx + 1}] ${r.title}\n${r.url}\n${r.snippet}`)
           .join('\n\n');
-        const searchRecord = buildSearchRecord(step.query, provider, results);
+        const searchRecord = buildSearchRecord(step.query as string, provider, results);
         pushHistory({ ...searchRecord, summary: wrapUntrusted(searchRecord.summary, 'web_search', step.query) });
 
         // Safety net fleksibel: kalau sudah dua search dan belum pernah membaca
@@ -521,7 +528,7 @@ export async function runTask(
           let fetched = false;
           for (const chosen of ordered.slice(0, 3)) {
             print('info', `Dua search selesai — baca sumber terbaik: ${chosen}`);
-            const page = await executeFetch(chosen);
+            const page = await executeFetch(chosen as string);
             if (page.ok) {
               pushHistory({ action: 'web_fetch', url: page.url, summary: wrapUntrusted(focusWebText(page.text, instruction).slice(0, 30000), 'web_fetch', page.url) });
               actionIndicator('web_fetch', chosen);
@@ -555,7 +562,7 @@ export async function runTask(
       }
       actionIndicator('web_fetch', step.url);
       try {
-        const page = await executeFetch(step.url);
+        const page = await executeFetch(step.url as string);
         if (!page.ok) {
           print('search_err', `Fetch gagal (${page.error})${page.status ? ` HTTP ${page.status}` : ''}`);
           pushHistory({ action: 'web_fetch', url: step.url, summary: `ERROR: ${page.error}${page.status ? ` HTTP ${page.status}` : ''}`, verified: false, error: page.error });
@@ -578,9 +585,13 @@ export async function runTask(
 
     // --- WRITE / APPEND / MKDIR ---
     if (step.action === 'write' || step.action === 'append' || step.action === 'mkdir') {
+      // `step.target` bertipe opsional di PlanStep (action seperti `done` tidak
+      // punya target), tapi di cabang ini planStep SELALU mengisinya — lihat
+      // plan.ts: setiap action tulis mengambil TARGET dari respons model.
+      // `!` di sini menyatakan asumsi lama yang sudah ada di runtime JS.
       actionIndicator(step.action, step.target);
-      const targetPath = resolveWorkspacePath(step.target);
-      const rejected = rejectWriteReason(step.target, step.action);
+      const targetPath = resolveWorkspacePath(step.target!);
+      const rejected = rejectWriteReason(step.target!, step.action);
       if (rejected) {
         print('blocked', `${step.action} ditolak: ${rejected}`);
         pushHistory({ action: step.action, target: step.target, verified: false, error: rejected });
@@ -599,11 +610,11 @@ export async function runTask(
         const mutation = buildMutationPlan({ action: step.action, target: step.target, before: oldContent, content: step.content } as any);
         const content = mutation.finalContent;
         if (step.action !== 'mkdir') saveSnapshot({ filepath: step.target!, content: oldContent, isNewFile: !fs.existsSync(targetPath) });
-        const result = executeSafeMutation(step.action, step.target, step.content);
+        const result = executeSafeMutation(step.action, step.target as string, step.content as string);
         if (!result.ok) return `${step.action} gagal: ${result.error}`;
         // M44: auto-lint gate — cek syntax file JS setelah tulis, rollback kalau error
         if (step.action !== 'mkdir') {
-          const lint = lintWrittenFile(step.target, oldContent);
+          const lint = lintWrittenFile(step.target as string, oldContent);
           if (!lint.ok) {
             print('error', lint.error);
             pushHistory({ action: step.action, target: step.target, approved: true, verified: false, error: lint.error });
@@ -614,7 +625,7 @@ export async function runTask(
         const actual = step.action === 'mkdir' ? fs.existsSync(targetPath) : fs.readFileSync(targetPath, 'utf8');
         const verification = step.action === 'mkdir' ? { ok: fs.statSync(targetPath).isDirectory(), reason: 'direktori terbukti ada' } : verifyAction({ action: 'edit', target: step.target, expectedContent: content, actualContent: actual });
         print(verification.ok ? 'verify_ok' : 'error', verification.reason);
-        pushHistory(buildMutationHistory(step.action, step.target, result, verification));
+        pushHistory(buildMutationHistory(step.action, step.target as string, result, verification));
         continue;
       } catch (err: any) {
         pushHistory({ action: step.action, target: step.target, verified: false, error: err.message });
@@ -720,32 +731,36 @@ export async function runTask(
         continue;
       }
 
-      const info = inspectTarget(step.target);
-      const destructivePlan = buildDestructivePlan(step.action, step.target, step.dest, info);
-      const reject = rejectReason(step.target, info);
+      // `step.target` opsional di PlanStep, tapi cabang destruktif selalu
+      // diisi planStep. Dinyatakan di sini supaya `inspectTarget` menerima
+      // string — bukan mengubah runtime, cuma mengetik asumsi yang sudah ada.
+      const destructiveTarget = step.target!;
+      const info = inspectTarget(destructiveTarget);
+      const destructivePlan = buildDestructivePlan(step.action, destructiveTarget, step.dest, info);
+      const reject = rejectReason(destructiveTarget, info);
       if (reject) {
-        print('blocked', `Tidak bisa ${step.action} ${step.target}: ${reject}`);
-        pushHistory({ action: step.action, target: step.target, approved: false, error: reject });
+        print('blocked', `Tidak bisa ${step.action} ${destructiveTarget}: ${reject}`);
+        pushHistory({ action: step.action, target: destructiveTarget, approved: false, error: reject });
         if (threadId) {
-          logStep({ threadId, role: 'assistant', content: `${step.action} rejected: ${reject}`, actionType: step.action, detail: { target: step.target, error: reject }, reasoning: step.reasoning, approved: false });
+          logStep({ threadId, role: 'assistant', content: `${step.action} rejected: ${reject}`, actionType: step.action, detail: { target: destructiveTarget, error: reject }, reasoning: step.reasoning, approved: false });
         }
         continue;
       }
 
       // Tampilkan APA yang bakal kena, jangan cuma nama file. Hapus file
       // tanpa nunjukin isinya = user approve sesuatu yang dia gak liat.
-      print('diff', step.dest ? `${step.target} → ${step.dest}` : step.target);
+      print('diff', step.dest ? `${destructiveTarget} → ${step.dest}` : destructiveTarget);
       const desc = describeTarget(destructivePlan.target, destructivePlan.info);
-      printBlock(formatDestructivePreview({ action: destructivePlan.action, target: destructivePlan.target, info: destructivePlan.info, description: desc } as any));
+      printBlock(formatDestructivePreview({ action: destructivePlan.action, target: destructivePlan.target, info: destructivePlan.info, description: desc }));
       sep();
 
       const opApproval = await askApproval(step.action);
       if (threadId) {
-        logStep({ threadId, role: 'assistant', content: `${step.action} requested: ${step.target}`, actionType: step.action, detail: { target: step.target, dest: step.dest, providerUsed: fallbackState.lastProvider }, reasoning: step.reasoning, approved: opApproval.approved });
+        logStep({ threadId, role: 'assistant', content: `${step.action} requested: ${destructiveTarget}`, actionType: step.action, detail: { target: destructiveTarget, dest: step.dest, providerUsed: fallbackState.lastProvider }, reasoning: step.reasoning, approved: opApproval.approved });
       }
       if (!opApproval.approved) {
         print('rejected', 'Langkah dibatalkan, task dihentikan.');
-        pushHistory({ action: step.action, target: step.target, approved: false });
+        pushHistory({ action: step.action, target: destructiveTarget, approved: false });
         return `${step.action} dibatalkan, task dihentikan.`;
       }
       if (opApproval.condition) {
@@ -755,17 +770,17 @@ export async function runTask(
       // SNAPSHOT WAJIB buat delete. Tanpa isi file di DB, /rollback cuma bisa
       // bilang "file-nya udah ilang". Gagal simpan = hapus DIBATALKAN.
       // rename/move gak butuh: file-nya masih ada, cuma pindah nama/lokasi.
-      if (step.action === 'delete' && info.kind === 'file') {
+      if (step.action === 'delete' && info.ok && info.kind === 'file') {
         try {
-          saveSnapshot({ filepath: step.target!, content: info.content!, isNewFile: false });
-          print('snapshot', `${step.target} disimpan — /rollback bisa balikin.`);
+          saveSnapshot({ filepath: destructiveTarget, content: info.content, isNewFile: false });
+          print('snapshot', `${destructiveTarget} disimpan — /rollback bisa balikin.`);
         } catch (err: any) {
           print('error', `Gagal simpan snapshot: ${err.message} — delete DIBATALKAN.`);
           return 'Delete dibatalkan: snapshot gagal disimpan.';
         }
       }
 
-      const res = executeDestructive(step.action, step.target, step.dest);
+      const res = executeDestructive(step.action, step.target as string, step.dest);
       if (!res.ok) {
         print('error', `Gagal ${step.action} ${step.target}: ${res.error}`);
         pushHistory({ action: step.action, target: step.target, approved: true, error: res.error });
@@ -775,7 +790,7 @@ export async function runTask(
       const verb = destructiveVerb(step.action, step.dest);
       print(`${step.action}_ok`, `${step.target} ${verb}.`);
       lastTarget = (step.dest || step.target) as string | null;
-      pushHistory(buildDestructiveHistory(step.action, step.target, step.dest, true));
+      pushHistory(buildDestructiveHistory(step.action, step.target as string, step.dest, true));
       if (threadId) {
         logStep({ threadId, role: 'assistant', content: `${step.action} applied: ${step.target}`, actionType: step.action, detail: { target: step.target, dest: step.dest, applied: true }, reasoning: step.reasoning });
       }
@@ -821,18 +836,21 @@ export async function runTask(
         pushHistory({ action: 'user_condition', condition: bashApproval.condition });
       }
 
-      const result = await executeBash(step.command);
+      // `step.command` opsional di PlanStep, tapi cabang bash selalu diisi
+      // planStep. `as string` mengikuti pola yang sudah dipakai beberapa baris
+      // di atas (isDangerous) — bukan asumsi baru.
+      const result = await executeBash(step.command as string);
       const bashVerification = verifyAction({ action: 'bash', result });
       print(bashVerification.ok ? 'verify_ok' : 'error', bashVerification.reason);
       print('exit_code', `${result.code}  stdout: ${result.stdout || '(kosong)'}`);
       if (result.stderr) print('stderr', result.stderr);
 
       if (threadId) {
-        logStep({ threadId, role: 'assistant', content: formatBashOutput(step.command, result), actionType: 'bash', detail: { command: step.command, providerUsed: fallbackState.lastProvider, ...result }, reasoning: step.reasoning, approved: true });
+        logStep({ threadId, role: 'assistant', content: formatBashOutput(step.command as string, result), actionType: 'bash', detail: { command: step.command as string, providerUsed: fallbackState.lastProvider, ...result }, reasoning: step.reasoning, approved: true });
       } else {
         logStep({ task: instruction, actionType: 'bash', detail: { command: step.command, providerUsed: fallbackState.lastProvider, ...result }, reasoning: step.reasoning, approved: true });
       }
-      pushHistory(buildBashHistory(step.command, result, bashVerification));
+      pushHistory(buildBashHistory(step.command as string, result, bashVerification));
 
       // M50: recovery engine. Bash yang gagal tidak cuma dicatat — diklasifikasi
       // lalu diberi hint spesifik supaya model memperbaiki penyebabnya, bukan

@@ -11,7 +11,14 @@
 //
 // Ini melengkapi komponen ke-13 dari checklist agent (context compaction).
 //
+// Sejak M63: ada versi async (compactHistoryAsync) yang delegasi ke binary Go
+// (core-go/cmd/kian-fs, op "compactHistory"). Kerjaannya string-bound: ratusan
+// langkah, tiap langkah bisa berisi isi file KB, dan hasilnya di-join berulang.
+// Fallback JS di bawah tetap dipakai kalau binary tidak ada — CLI tetap jalan.
+//
 // Written by K'
+
+import { callGo, goAvailable, goBridgeStatus as _goStatus } from './core/go-bridge.ts';
 
 // Berapa langkah terakhir yang tetap detail penuh.
 const DEFAULT_KEEP_RECENT = 8;
@@ -210,4 +217,91 @@ export function compactHistory(history, opts = {}) {
  */
 export function estimateTokens(text) {
   return Math.ceil(String(text ?? '').length / 4);
+}
+
+// ── Versi async (delegasi ke Go kalau tersedia) ──────────────────────────────
+
+/**
+ * Versi async dari compactHistory. Pakai Go kalau bridge tersedia.
+ *
+ * ⚠️ JANGAN dipakai di jalur panas. Ini hasil PENGUKURAN (2026-11-15), bukan dugaan:
+ *
+ *   history 300 langkah × 4KB (payload ~1.2 MB):
+ *     JS murni  1.5 ms
+ *     Go        35–43 ms  (28x LEBIH LAMBAT)
+ *
+ * Penyebabnya: biaya bridge linear terhadap ukuran payload (~0.4 µs/byte,
+ * serialisasi + transfer pipe), BUKAN terhadap kerjaan. compactHistory menerima
+ * history mentah yang besar tapi hasilnya kecil — rasio kerja/transfer-nya buruk.
+ *
+ * Bandingkan dengan indexer (buildIndex/collectFiles) yang MENANG: input-nya cuma
+ * daftar path (kecil), Go baca file sendiri. Aturan praktisnya: kalau payload
+ * input besar, jangan lewat bridge.
+ *
+ * Fungsi ini tetap ada dan diuji (tests/test-go-compaction.mjs) sebagai oracle
+ * kesetaraan port Go, dan berguna kalau nanti payload bisa dikirim tanpa
+ * serialisasi penuh (mis. lewat shared memory / file temp).
+ *
+ * Jalur produksi (plan.ts) SENGAJA memakai compactHistory sinkron.
+ *
+ * @param {Array} history
+ * @param {object} [opts] sama dengan compactHistory
+ * @returns {Promise<{text: string, compacted: boolean, originalLength: number, finalLength: number, summarized: number}>}
+ */
+export async function compactHistoryAsync(history, opts = {}) {
+  if (goAvailable()) {
+    const res = await callGo({
+      op: 'compactHistory',
+      history: Array.isArray(history) ? history : [],
+      keepRecent: opts.keepRecent,
+      maxContent: opts.maxContent,
+      maxTotal: opts.maxTotal,
+    });
+    if (res.ok) return normalizeGoResult(res.result);
+  }
+  return compactHistory(history, opts);
+}
+
+/**
+ * Rakit ulang hasil Go jadi bentuk yang sama dengan compactHistory JS.
+ *
+ * Kenapa perlu: Go `encoding/json` TIDAK bisa mengirim lone surrogate (hasil
+ * `slice()` yang memotong emoji di tengah pasangan) — byte-nya selalu jadi
+ * U+FFFD. Go karena itu juga mengirim `textUnits` (array code unit UTF-16),
+ * yang di sini dirakit ulang via String.fromCharCode supaya byte-nya identik
+ * dengan versi JS. Kalau `textUnits` tidak ada (mis. bridge versi lama),
+ * jatuh ke `text` apa adanya.
+ *
+ * @param {object} result hasil mentah dari Go
+ * @returns {object}
+ */
+export function normalizeGoResult(result) {
+  if (!result || typeof result !== 'object') return result;
+  const units = result.textUnits;
+  const text = Array.isArray(units) ? fromCharCodesChunked(units) : result.text;
+  const { textUnits: _drop, ...rest } = result;
+  return { ...rest, text };
+}
+
+/**
+ * String.fromCharCode(...units) tapi aman untuk array besar.
+ *
+ * Spread langsung jadi argumen fungsi — array 100K elemen bikin stack overflow
+ * ("Maximum call stack size exceeded"), bukan sekadar lambat. Rakit per blok.
+ *
+ * @param {number[]} units
+ * @returns {string}
+ */
+function fromCharCodesChunked(units, chunk = 8192) {
+  if (units.length <= chunk) return String.fromCharCode(...units);
+  let out = '';
+  for (let i = 0; i < units.length; i += chunk) {
+    out += String.fromCharCode(...units.slice(i, i + chunk));
+  }
+  return out;
+}
+
+/** Status bridge Go — buat diagnosa / test. */
+export function goBridgeStatus() {
+  return _goStatus();
 }

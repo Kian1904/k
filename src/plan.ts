@@ -64,7 +64,8 @@ export interface PlanHistoryEntry {
   value?: string;
   summary?: string;
   query?: string;
-  provider?: string;
+  // Bisa null: saat web_search gagal, run-task mengirim `provider: null`.
+  provider?: string | null;
   url?: string;
   tool?: string;
   /** string utk mcp_call/web_search/web_fetch, {code,stdout,stderr} utk bash. */

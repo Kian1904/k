@@ -1,7 +1,7 @@
-import { executeMcp } from '../src/core/execution/mcp.js';
-import { executeSearch, executeFetch } from '../src/core/execution/web.js';
-import { executeRead, executeListDir } from '../src/core/execution/read.js';
-import { executeRemember } from '../src/core/execution/memory.js';
+import { executeMcp } from '../src/core/execution/mcp.ts';
+import { executeSearch, executeFetch } from '../src/core/execution/web.ts';
+import { executeRead, executeListDir } from '../src/core/execution/read.ts';
+import { executeRemember } from '../src/core/execution/memory.ts';
 
 // Boundary test helpers are dependency-injected; no real network or DB required.
 let pass = 0; let fail = 0;

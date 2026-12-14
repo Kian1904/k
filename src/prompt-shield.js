@@ -14,7 +14,7 @@
 //
 // Written by K'
 
-import { callGo, goAvailable, goBridgeStatus as _goStatus } from './core/go-bridge.js';
+import { callGo, goAvailable, goBridgeStatus as _goStatus } from './core/go-bridge.ts';
 
 /**
  * Pola prompt injection yang umum. Setiap entry punya name (untuk logging)

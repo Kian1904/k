@@ -1,4 +1,4 @@
-import { createTaskRuntimeConfig } from '../src/core/task-config.js';
+import { createTaskRuntimeConfig } from '../src/core/task-config.ts';
 
 let pass = 0;
 let fail = 0;

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { setWorkspaceRoot } from '../src/core/workspace.js';
+import { setWorkspaceRoot } from '../src/core/workspace.ts';
 import { detectProjectLanguages } from '../src/project-language.js';
 import { preflightEnvironment } from '../src/environment.js';
 import { runToolchain } from '../src/toolchains.js';
