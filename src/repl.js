@@ -14,14 +14,14 @@ import { readEnv } from './env.js';
 import * as tui from './tui.js';
 import { classifyIntent } from './intent.js';
 import { readFileSafe, loadAgentMd } from './utils/fs.js';
-import { handleModel } from './commands/model.js';
-import { handleUsage } from './commands/usage.js';
-import { handleConnect } from './commands/connect.js';
-import { handleAuth } from './commands/auth.js'; // BARU
+import { handleModel } from './commands/model.ts';
+import { handleUsage } from './commands/usage.ts';
+import { handleConnect } from './commands/connect.ts';
+import { handleAuth } from './commands/auth.ts'; // BARU
 import { isDangerous } from './approval.ts';
 import { MODES, normalizeMode, MODE_DESCRIPTIONS } from './modes.js';
-import { createApprovalController, createSessionStats } from './core/repl-session.js';
-import { handleRollback } from './core/rollback.js';
+import { createApprovalController, createSessionStats } from './core/repl-session.ts';
+import { handleRollback } from './core/rollback.ts';
 import { routeTask, describeRouting } from './optional/routing.ts';
 import { reviewPlan, MAX_REPLANS } from './plan-review.js';
 
@@ -183,7 +183,7 @@ async function startREPL() {
       continue;
     }
 
-    /* legacy rollback handler removed; behavior lives in core/rollback.js.
+    /* legacy rollback handler removed; behavior lives in core/rollback.ts.
     /* if (instruction.toLowerCase().startsWith('/rollback')) {
       const filepath = instruction.split(' ')[1];
       if (!filepath) {

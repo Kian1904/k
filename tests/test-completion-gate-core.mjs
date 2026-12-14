@@ -1,4 +1,4 @@
-import { evaluateCompletion } from '../src/core/completion-gate.js';
+import { evaluateCompletion } from '../src/core/completion-gate.ts';
 
 let pass = 0;
 let fail = 0;

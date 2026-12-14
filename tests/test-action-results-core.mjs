@@ -5,7 +5,7 @@ import {
   buildMcpHistory,
   buildChatHistory,
   buildRememberHistory,
-} from '../src/core/action-results.js';
+} from '../src/core/action-results.ts';
 
 let pass = 0;
 let fail = 0;

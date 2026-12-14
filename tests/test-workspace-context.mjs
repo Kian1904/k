@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { setWorkspaceRoot, getWorkspaceRoot } from '../src/core/workspace.js';
+import { setWorkspaceRoot, getWorkspaceRoot } from '../src/core/workspace.ts';
 import { readFileSafe, readFileRange, listDirSafe, loadAgentMd, isSafePath } from '../src/utils/fs.js';
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'kian-ws-')); fs.writeFileSync(path.join(root,'x.txt'),'ok');
 setWorkspaceRoot(root);

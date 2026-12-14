@@ -1,6 +1,6 @@
 // M30/M32: runtime adapters with bounded execution and explicit approval.
 import { spawn } from 'child_process';
-import { getWorkspaceRoot } from './core/workspace.js';
+import { getWorkspaceRoot } from './core/workspace.ts';
 
 const TOOLCHAINS = {
   python: { language: 'python', run: 'python3', test: 'pytest', compile: null, required: true },

@@ -1,4 +1,4 @@
-import { buildMutationPlan, buildMutationHistory } from '../src/core/file-mutation.js';
+import { buildMutationPlan, buildMutationHistory } from '../src/core/file-mutation.ts';
 
 let pass = 0;
 let fail = 0;

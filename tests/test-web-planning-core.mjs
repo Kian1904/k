@@ -1,4 +1,4 @@
-import { collectUrls, chooseOfficialUrl, buildForcedResearchPrompt } from '../src/core/web-planning.js';
+import { collectUrls, chooseOfficialUrl, buildForcedResearchPrompt } from '../src/core/web-planning.ts';
 
 let pass = 0;
 let fail = 0;

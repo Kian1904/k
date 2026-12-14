@@ -1,4 +1,4 @@
-import { executeRead, executeListDir } from '../src/core/execution/read.js';
+import { executeRead, executeListDir } from '../src/core/execution/read.ts';
 let pass = 0; let fail = 0;
 const check = (label, ok) => ok ? (pass++, console.log(`PASS ${label}`)) : (fail++, console.log(`FAIL ${label}`));
 const read = executeRead('x.js', 2, 3, { readFileRange: (target, offset, limit) => ({ ok: true, content: '2|line', start: offset, end: offset + limit - 1, totalLines: 9 }) });

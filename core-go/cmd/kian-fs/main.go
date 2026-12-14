@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/Kian1904/KIANNNNN/core-go/internal/compactionutil"
 	"github.com/Kian1904/KIANNNNN/core-go/internal/diffutil"
 	"github.com/Kian1904/KIANNNNN/core-go/internal/fsutil"
 	"github.com/Kian1904/KIANNNNN/core-go/internal/indexutil"
@@ -39,6 +40,20 @@ type request struct {
 	Name       string   `json:"name"`
 	Candidates []string `json:"candidates"`
 	Files      []string `json:"files"`
+
+	// compaction
+	History    []compactionutil.Entry `json:"history"`
+	KeepRecent int                    `json:"keepRecent"`
+	MaxContent int                    `json:"maxContent"`
+	MaxTotal   int                    `json:"maxTotal"`
+
+	// indexer
+	Root string   `json:"root"`
+	Exts []string `json:"exts"`
+	Ext  string   `json:"ext"`
+
+	// shared
+	Query string `json:"query"`
 }
 
 func main() {
@@ -90,6 +105,13 @@ func main() {
 			writeJSON(out, map[string]any{"ok": true, "result": safetyutil.FindNearest(req.Name, req.Candidates)})
 		case "buildIndex":
 			writeJSON(out, map[string]any{"ok": true, "result": indexutil.BuildIndex(req.Files)})
+		case "collectFiles":
+			writeJSON(out, map[string]any{"ok": true, "result": indexutil.CollectFiles(req.Root, req.Exts)})
+		case "findSymbol":
+			writeJSON(out, map[string]any{"ok": true, "result": indexutil.FindSymbolQuery(req.Files, req.Query)})
+		case "compactHistory":
+			writeJSON(out, map[string]any{"ok": true, "result": compactionutil.CompactHistory(
+				req.History, req.KeepRecent, req.MaxContent, req.MaxTotal)})
 		default:
 			writeJSON(out, map[string]any{"ok": false, "error": "unknown_op: " + req.Op})
 		}

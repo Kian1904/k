@@ -1,14 +1,14 @@
 // lib/utils/fs.js - File system utilities
 //
 // Sejak M48: operasi inti didelegasikan ke binary Go (`core-go/cmd/kian-fs`)
-// lewat bridge persistent (src/core/go-bridge.js). Kalau binary tidak ada /
+// lewat bridge persistent (src/core/go-bridge.ts). Kalau binary tidak ada /
 // gagal start, otomatis fallback ke implementasi JS di bawah — jadi CLI tetap
 // jalan tanpa Go terinstall (mis. user yang cuma `npm i -g`).
 
 import fs from 'fs';
 import path from 'path';
-import { getWorkspaceRoot, resolveWorkspacePath } from '../core/workspace.js';
-import { callGo, goAvailable, goBridgeStatus as _goStatus } from '../core/go-bridge.js';
+import { getWorkspaceRoot, resolveWorkspacePath } from '../core/workspace.ts';
+import { callGo, goAvailable, goBridgeStatus as _goStatus } from '../core/go-bridge.ts';
 
 const getAllowRoot = () => getWorkspaceRoot();
 

@@ -12,7 +12,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { callGo, goAvailable, goBridgeStatus as _goStatus } from './core/go-bridge.js';
+import { callGo, goAvailable, goBridgeStatus as _goStatus } from './core/go-bridge.ts';
 
 // Pola ekstraksi simbol (JS/TS).
 const SYMBOL_PATTERNS = [
@@ -123,6 +123,41 @@ export async function buildIndexAsync(files) {
     if (res.ok) return res.result;
   }
   return buildIndex(files);
+}
+
+/**
+ * Versi async dari collectFiles (walk direktori di Go).
+ *
+ * Catatan urutan: Go `os.ReadDir` mengurutkan nama, sedangkan JS `readdirSync`
+ * mengikuti urutan filesystem. Untuk konsumsi indexer (pencarian simbol) urutan
+ * tidak penting, tapi kalau butuh determinisme, urutkan sendiri di pemanggil.
+ *
+ * @param {string} root
+ * @param {string[]} [exts]
+ * @returns {Promise<string[]>}
+ */
+export async function collectFilesAsync(root, exts = ['.js', '.mjs', '.ts', '.tsx', '.jsx']) {
+  if (goAvailable()) {
+    const res = await callGo({ op: 'collectFiles', root, exts });
+    if (res.ok) return res.result;
+  }
+  return collectFiles(root, exts);
+}
+
+/**
+ * Versi async dari findSymbol. Go baca file sendiri lalu cari — payload bridge
+ * cuma daftar path + query, bukan seluruh index (bisa besar).
+ *
+ * @param {string[]} files
+ * @param {string} query
+ * @returns {Promise<Array>}
+ */
+export async function findSymbolAsync(files, query) {
+  if (goAvailable()) {
+    const res = await callGo({ op: 'findSymbol', files, query });
+    if (res.ok) return res.result;
+  }
+  return findSymbol(buildIndex(files).symbols, query);
 }
 
 /** Status bridge Go — buat diagnosa / test. */

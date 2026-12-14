@@ -1,4 +1,4 @@
-import { formatReadResult, normalizeListTarget } from '../src/core/fs-actions.js';
+import { formatReadResult, normalizeListTarget } from '../src/core/fs-actions.ts';
 
 let pass = 0;
 let fail = 0;

@@ -1,4 +1,4 @@
-import { buildDelegateRequest, buildMcpRequest, buildSearchRecord, buildFetchRecord, normalizeDelegateError } from '../src/core/external-actions.js';
+import { buildDelegateRequest, buildMcpRequest, buildSearchRecord, buildFetchRecord, normalizeDelegateError } from '../src/core/external-actions.ts';
 
 let pass = 0;
 let fail = 0;

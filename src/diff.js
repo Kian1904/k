@@ -168,10 +168,10 @@ export function showDiff(oldContent, newContent) {
 }
 
 // ── Bridge Go (M49) ──────────────────────────────────────────────────────────
-// Pakai koneksi persistent (src/core/go-bridge.js) — spawn per-request makan
+// Pakai koneksi persistent (src/core/go-bridge.ts) — spawn per-request makan
 // ~22ms di Termux, lebih mahal dari kerjaannya sendiri.
 
-import { callGo, goAvailable, goBridgeStatus as _status } from './core/go-bridge.js';
+import { callGo, goAvailable, goBridgeStatus as _status } from './core/go-bridge.ts';
 
 /**
  * Versi async dari showDiff. Pakai Go kalau bridge tersedia, fallback JS kalau tidak.

@@ -1,4 +1,4 @@
-import { historyError, historyCondition, historyNote } from '../src/core/history-actions.js';
+import { historyError, historyCondition, historyNote } from '../src/core/history-actions.ts';
 let pass=0, fail=0; const check=(l,c)=>c?(pass++,console.log(`  PASS ${l}`)):(fail++,console.log(`  FAIL ${l}`));
 check('error preserves action', historyError('bash','bad').action==='bash'&&historyError('bash','bad').verified===false);
 check('condition shape', historyCondition('stop').action==='user_condition');
