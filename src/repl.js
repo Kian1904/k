@@ -11,7 +11,6 @@ import { print, printBlock, printUserMessage, printAssistantMessage, printSystem
 import { createSquadUiState, applySquadEvent, renderPlainSquad, shouldUseInk } from './squad-ui.js';
 import { startInkSquadUi } from './renderer/SquadView.tsx';
 import { readEnv } from './env.js';
-import * as tui from './tui.js';
 import { classifyIntent } from './intent.js';
 import { readFileSafe, loadAgentMd } from './utils/fs.js';
 import { handleModel } from './commands/model.ts';
@@ -39,9 +38,8 @@ let approvalMode = normalizeMode(readEnv('MODE')) || MODES.SAFE;
 let autoRoute = readEnv('AUTOROUTE') === '1';
 
 async function startREPL() {
-  // Initialize TUI state
-  tui.setCursorVisible(false);
-  tui.clearScreen();
+  // M68 tahap-4: tui.js ANSI-manual dihapus — ink shell satu-satunya TUI.
+  // Fallback non-TTY = plain text, tanpa clear-screen manual.
 
   // ── M58: ink shell (opsional) ──────────────────────────────────────────────
   // Kalau K_UI=ink + TTY, pakai ink shell sebagai UI utama. Semua output
@@ -671,22 +669,18 @@ async function startREPL() {
       logStep({ threadId, role: 'user', content: instruction });
       logStep({ threadId, role: 'assistant', content: response });
       
-      // TUI: Show animated chat
-      const animOut = await tui.agentChatBox('user', 'You', instruction, false);
-      process.stdout.write(animOut);
-      const animOut2 = await tui.agentChatBox('assistant', 'KIANNNNN', response, false);
-      process.stdout.write(animOut2);
+      // M68: plain fallback (ink shell merender via pushLine sendiri)
+      process.stdout.write(`> ${instruction}\n`);
+      process.stdout.write(`KIANNNNN: ${response}\n`);
     }
     else if (intent === 'hybrid') {
       const response = await runCasual(instruction, [], stats, trackProvider, trackAction);
       logStep({ threadId, role: 'user', content: instruction });
       logStep({ threadId, role: 'assistant', content: response });
       
-      // TUI: Show animated chat
-      const animOut = await tui.agentChatBox('user', 'You', instruction, false);
-      process.stdout.write(animOut);
-      const animOut2 = await tui.agentChatBox('assistant', 'KIANNNNN', response, false);
-      process.stdout.write(animOut2);
+      // M68: plain fallback
+      process.stdout.write(`> ${instruction}\n`);
+      process.stdout.write(`KIANNNNN: ${response}\n`);
       const cont = await ask('  Mau lanjut eksekusi task? (y/n): ');
       if (cont.trim().toLowerCase() === 'y') {
         await runInstruction(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval);
@@ -697,7 +691,7 @@ async function startREPL() {
 
       // TUI: Show processing animation sebelum task start
       if (shell) shell.api.setBusy(true);
-      else process.stdout.write(await tui.loadingAnimation('memproses task', 3000));
+      else process.stdout.write('memproses task...\n');
 
       try {
         await runInstruction(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval);
@@ -708,10 +702,5 @@ async function startREPL() {
   }
 }
 
-// Fungsi untuk menampilkan chat box animasi saat processing
-export async function showTypingAnimation(message) {
-  const animOutput = await tui.typingAnimation(message, 30);
-  process.stdout.write(animOutput);
-}
 
 export { startREPL, sessionAllowed };
