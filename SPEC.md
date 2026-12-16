@@ -74,6 +74,26 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   matrix Ubuntu/macOS/Windows di GitHub Actions.
 - Termux tetap platform rujukan; OS lain "unproven" sampai CI hijau.
 
+### WS-4 — Agent Tools & Runtime (2026-12-16, kekurangan terbesar SPEC v0.2)
+Kekurangan: SPEC lama mendefinisikan interface & tampilan, tapi tidak
+mendefinisikan PERTUMBUHAN KEMAMPUAN. 15 built-in action (read, bash,
+web_search, mcp_call, dll) itu warisan era milestone, bukan desain.
+Yang tidak ada: runtime eksekusi kode terstruktur (python/node), dan
+daftar action hard-code di prompt (tool baru = edit prompt + parser).
+
+- **T1 — `python` + `node` action**: agent menulis kode di field CODE,
+  sistem jalankan `python3 -` / `node -` via stdin. Timeout 30s +
+  kill, output capped. KONTRAK: hasil di-`print` = hasil step.
+  Python resolve runtime saat eksekusi (PATH → fallback system path
+  Termux), BUKAN hardcode — python3 di device user bisa venv.
+  Keamanan: setara `bash` — approval di mode SAFE, masuk action-policy.
+  Fallback: runtime tidak ada → action dimatikan + agent diberi tahu.
+- **T2 — Dynamic tool registry**: daftar action di-generate dari
+  registry (bukan hardcode prompt). Tool baru = register + otomatis
+  masuk prompt. (bisa masuk v0.1 kalau kuat, boleh ke v0.2)
+- **T3 — MCP-first expansion**: tool berat/eksternal tetap lewat MCP
+  (pola instabox sudah jalan). Built-in hanya untuk yang murah & lokal.
+
 ## Keputusan Arsitektur (FINAL, jangan didebat ulang tanpa alasan baru)
 
 - **Storage:** SQLite lokal via `node:sqlite` untuk conversation log dan memory.
