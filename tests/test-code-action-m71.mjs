@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { executeCode } from '../src/core/execution/code.ts';
 
 let pass = 0;
@@ -137,10 +138,10 @@ async function main() {
     const { parsePlanStep } = await import('../src/plan.ts').catch(() => ({}));
     void parsePlanStep;
     // plan.ts export-nya bukan parsePlanStep — cek via file contract aja:
-    const src = fs.readFileSync(
-      path.join(path.dirname(new URL(import.meta.url).pathname), '../src/plan.ts'),
-      'utf8'
-    );
+    // M72 (WS-3): pakai fileURLToPath — `new URL(...).pathname` di Windows
+    // jadi "/D:/a/k/k/..." lalu di-join lagi → "D:\D:\a\k\k\..." (dobel).
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const src = fs.readFileSync(path.join(here, '../src/plan.ts'), 'utf8');
     assert.ok(src.includes('python|node'), 'regex ACTION harus punya python|node');
     assert.ok(src.includes('CODE:'), 'harus ada parsing CODE:');
   });
