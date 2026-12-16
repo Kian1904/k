@@ -323,6 +323,20 @@ export async function runTask(
       } else {
         logStep({ task: instruction, actionType: 'done', detail: null, reasoning: step.reasoning, approved: true, verified: true });
       }
+      // M73 (WS-1): reflect pass — task selesai → note episode (jejak langkah).
+      // Best-effort, tanpa LLM call. Keputusan penting tetap lewat ACTION: remember.
+      try {
+        const { autoReflect } = await import('./core/memory-reflect.ts');
+        autoReflect({
+          instruction,
+          summary: step.summary as string,
+          steps: (history as Array<{ action?: string; target?: string; verified?: boolean }>)
+            .filter((h) => h && h.action)
+            .slice(-12)
+            .map((h) => ({ action: String(h.action), target: h.target, ok: h.verified !== false })),
+          task_id: threadId ? String(threadId) : null,
+        });
+      } catch { /* memory sidecar ga pernah ngegagalkan task */ }
       blank();
       return step.summary as string;
     }
