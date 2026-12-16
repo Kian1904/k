@@ -135,9 +135,22 @@ async function main() {
     process.env.HOME = base;
     const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
     try {
-      const cfgPath = path.join(repoRoot, 'config.yaml');
+      // M74: config.yaml (isi asli) ga di-commit. Yang ada di repo =
+      // config.template.yaml, yang JUGA punya memory.vault_path.
+      const cfgPath = path.join(repoRoot, 'config.template.yaml');
       const raw = fs.readFileSync(cfgPath, 'utf8');
-      assert.ok(raw.includes('vault_path:'), 'config.yaml harus punya memory.vault_path');
+      assert.ok(raw.includes('vault_path:'), 'template harus punya memory.vault_path');
+      // Kalau config.yaml ada (di device user), dia HARUS ter-ignore git —
+      // isinya boleh apa aja (itu file privat user).
+      const localCfg = path.join(repoRoot, 'config.yaml');
+      if (fs.existsSync(localCfg)) {
+        const { execFileSync } = await import('node:child_process');
+        const ignored = execFileSync('git', ['check-ignore', '-q', localCfg], {
+          cwd: repoRoot,
+          stdio: 'ignore',
+        });
+        assert.ok(ignored !== undefined, 'config.yaml local harus ter-ignore git');
+      }
       const dir = vaultNotesDir();
       assert.ok(dir, 'vault path ga kebaca dari config');
       assert.match(dir, /kian-memory/);
