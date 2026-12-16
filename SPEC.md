@@ -86,10 +86,21 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
 - **CI gotcha**: package `is-in-ci` (dipakai ink) aktif kalau env punya CI →
   ink cuma nulis frame terakhir → capture kosong → test renderer mati.
   Fix: preload `tests/ci-off.mjs` (set CI=false sebelum ink di-import).
-- **Windows**: shell per-platform (Git Bash > cmd.exe), pathToFileURL untuk
-  argumen `--import`. MASIH 5 file merah (15 fail): bash-workspace,
-  env-intel, observability-mcp-install, streaming, task-resume — asumsi
-  unix (shell cmd.exe, separator, tmpdir). Tahap 2 (belum) =|Windows-native.
+- **Windows SEKARANG HIJAU** (semua node 22/24/26). Yang diperbaiki:
+  - shell per-platform (Git Bash > cmd.exe) + `K_BASH_SHELL` override
+  - `pathToFileURL` untuk argumen `--import` & dynamic import path absolut
+    (backslash = import gagal resolve)
+  - `env-intel`: `df -k` → `fs.statfsSync` (cross-platform, tanpa shell)
+  - `install-check`: `command -v` → cek PATH langsung (PATHEXT aware)
+  - `db.ts` + `task-journal.ts`: hormati `HOME` (Windows `os.homedir()` =
+    USERPROFILE, jadi test sandbox HOME ga kepengaruh)
+  - runtime python: **probe `--version`** — existensi ≠ bisa jalan (Windows
+    Store "python3" alias nge-launch Store, bukan interpreter)
+  - test path: `URL.pathname` → `fileURLToPath` (pathname = "/D:/..." → join dobel)
+  - `pwd` Git Bash (MSYS /tmp) vs Node tmpdir (C:\...\Temp) → banding via
+    kandidat `pwd -W`
+- **macOS**: bug produksi `isSafePath` (realpath vs ALLOW_ROOT unresolved →
+  semua file workspace ditolak karena /var,/tmp symlink) → realpath-kan root juga.
 
 ### WS-4 — Agent Tools & Runtime (2026-12-16, kekurangan terbesar SPEC v0.2)
 Kekurangan: SPEC lama mendefinisikan interface & tampilan, tapi tidak
