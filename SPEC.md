@@ -87,8 +87,27 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   diubah ke `master` (ruleset non_fast_forward ngikut default branch).
 - `.env` ga pernah ke-commit (verified: ga ada API key di history).
 
-- **BELUM**: analyzer LLM beneran (butuh wiring ke provider), cloud evolve +
-  local sync (sync file antar device).
+**M75 — analyzer LLM (opt-in):**
+- `src/core/memory-analyzer.ts` — prompt + parse JSON ketat, validasi id (id
+  karangan LLM DITOLAK), tipe relasi dinormalisasi, strength di-clamp.
+- Evolve pass bisa pakai batch analyzer: 1 LLM call untuk SELURUH batch
+  (bukan per note). Default = HEURISTICS (keyword overlap + deteksi konflik) →
+  nol API call, nol biaya. LLM cuma jalan dengan `/memory evolve --smart`.
+- Per-note analyzer jadi fallback untuk note yang batch analyzer ga tangani.
+- Fix: dalam satu batch hanya note lebih baru yang boleh supersede yang lebih
+  lama (cegah saling supersede).
+
+**M76 — sync bundle (cloud evolve, local sync):**
+- `src/core/memory-sync.ts` — export/import bundle JSON (file .md = sumber
+  kebenaran yang portable; db = index yang rebuildable). Note LOKAL
+  (ber-secret) TIDAK ikut bundle. Path traversal di-drop.
+- `/memory export [file]` | `/memory import <file>` (import → reindex).
+- Alur cloud evolve: device export → cloud (atau device lain) import →
+  evolve di sana (heuristics atau `--smart`) → export lagi → device import.
+- E2E terverifikasi di cloud machine: export 2 note → import device B →
+  reindex 2 note → retrieval jalan.
+
+- **BELUM**: sync otomatis (schedule/daemon) — saat ini manual per-pakai.
 - Auto-forget: episode expired di-purge saat evolve pass; noise filter.
 
 ### WS-2 — TUI v2 (fondasi visual)
