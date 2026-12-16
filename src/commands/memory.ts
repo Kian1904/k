@@ -89,18 +89,97 @@ export async function handleMemory(arg?: string): Promise<void> {
   }
 
   if (sub === 'evolve') {
-    const r = await evolvePass(g.db, g.notes);
-    print('model', `Evolve pass: ${r.processed} note diproses, ${r.linked} link dibuat, ${r.superseded} superseded, ${r.decayed} decay`);
+    // M75: `--smart` = pakai analyzer LLM (1 call per batch, biaya API != 0).
+    // Default = heuristics (keyword overlap + deteksi konflik) → nol biaya.
+    const smart = parts.includes('--smart');
+    let batchAnalyze: undefined | ((batch: Array<{ note: unknown; candidates: unknown[] }>) => Promise<{ links?: unknown[]; supersedes?: unknown[] }>);
+    if (smart) {
+      try {
+        const { askWithFallback } = await import('../providers.ts');
+        const { loadProviders } = await import('../providers-registry.ts');
+        const { createLlmAnalyzer } = await import('../core/memory-analyzer.ts');
+        const hasKey = loadProviders().some((p) => p.active && p.apiKey);
+        if (!hasKey) {
+          print('warn', 'Ga ada provider dengan API key — fallback heuristics.');
+        } else {
+          const perNote = createLlmAnalyzer((sys, usr) => askWithFallback(sys, usr));
+          batchAnalyze = async (batch) => {
+            const links: Array<Record<string, unknown>> = [];
+            const supersedes: Array<Record<string, unknown>> = [];
+            for (const { note, candidates } of batch) {
+              if (!candidates.length) continue;
+              try {
+                const r = await perNote(note as never, candidates as never);
+                for (const l of r.links ?? []) links.push({ fromId: (note as { id: string }).id, ...l });
+                for (const s of r.supersedes ?? []) supersedes.push({ fromId: (note as { id: string }).id, toId: s });
+              } catch { /* note ini fallback heuristics */ }
+            }
+            return { links, supersedes };
+          };
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        print('warn', `Analyzer LLM ga bisa dipakai (${msg}) — fallback heuristics.`);
+      }
+    }
+    const r = await evolvePass(g.db, g.notes, { batchAnalyze } as never);
+    print('model', `Evolve pass${smart ? ' (smart/LLM)' : ' (heuristics)'}: ${r.processed} note diproses, ${r.linked} link dibuat, ${r.superseded} superseded, ${r.decayed} decay`);
     const left = queueSize(g.db);
     if (left > 0) print('info', `${left} masih antre (diproses di pass berikutnya).`);
     return;
   }
 
-  if (sub === 'sync') {
+  if (sub === 'sync' || sub === 'reindex') {
     const n = reindexFromFiles(g.db, g.notes);
     print('model', `Reindex: ${n} note dari file .md di ${g.notes}`);
     return;
   }
 
-  print('warn', `Subcommand ga dikenal: "${sub}". Pilihan: status | list <q> | show <id> | evolve | sync`);
+  // M76 — export/import bundle untuk sync antar device / cloud evolve.
+  if (sub === 'export') {
+    const { exportNotes, serializeBundle } = await import('../core/memory-sync.ts');
+    const bundle = exportNotes({ includeLocal: false });
+    const out = serializeBundle(bundle);
+    const target = parts[1];
+    if (target) {
+      const fs = await import('node:fs');
+      fs.writeFileSync(target, out, 'utf8');
+      print('model', `Export: ${bundle.notes.length} note → ${target}`);
+    } else {
+      // Ke stdout (bisa di-pipe ke file / dikirim ke device lain).
+      process.stdout.write(out + '\n');
+    }
+    return;
+  }
+
+  if (sub === 'import') {
+    const file = parts[1];
+    if (!file) {
+      print('warn', 'Pakai: /memory import <bundle.json>');
+      return;
+    }
+    const fs = await import('node:fs');
+    if (!fs.existsSync(file)) {
+      print('warn', `File "${file}" ga ada.`);
+      return;
+    }
+    const { parseBundle, importNotes } = await import('../core/memory-sync.ts');
+    try {
+      const bundle = parseBundle(fs.readFileSync(file, 'utf8'));
+      const res = importNotes(bundle);
+      // Rebuild index dari file hasil import (file = sumber kebenaran).
+      const { vaultNotesDir, localNotesDir } = await import('../core/memory-paths.ts');
+      const n = reindexFromFiles(g.db, [vaultNotesDir(), localNotesDir()].filter(Boolean) as string[]);
+      print('model', `Import: ${res.written} ditulis, ${res.skipped} sama. Reindex ${n} note.`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      print('warn', `Import gagal: ${msg}`);
+    }
+    return;
+  }
+
+  print(
+    'warn',
+    `Subcommand ga dikenal: "${sub}". Pilihan: status | list <q> | show <id> | evolve | sync | export [file] | import <file>`
+  );
 }

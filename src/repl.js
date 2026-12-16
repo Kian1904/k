@@ -748,7 +748,7 @@ async function startREPL() {
 /**
  * M75 — bikin analyzer batch dari provider LLM aktif. Return undefined kalau
  * LLM ga bisa dipakai (tanpa provider / tanpa API key) → evolve pakai
- * heuristics.
+ * heuristics. Dipakai HANYA kalau user minta `--smart` (biaya API != 0).
  */
 async function createBatchAnalyzer() {
   try {
@@ -803,10 +803,10 @@ async function runEvolveIfIdle() {
       await evolvePass(db, notesDir(dir));
       return;
     }
-    // M75: analyzer LLM — 1 call per BATCH (bukan per note). Pakai provider
-    // aktif; kalau LLM ga tersedia/gagal → heuristics (evolve tetap jalan).
-    const batchAnalyze = await createBatchAnalyzer();
-    const r = await evolvePass(db, notesDir(dir), { batchAnalyze });
+    // M75: analyzer LLM itu OPT-IN. Default = heuristics (keyword overlap +
+    // deteksi konflik) → ZERO API call, ZERO biaya, link kurang tajam tapi
+    // jalan. LLM cuma dipakai kalau lo panggil `/memory evolve --smart`.
+    const r = await evolvePass(db, notesDir(dir));
     if (shell && (r.linked > 0 || r.superseded > 0)) {
       shell.api.setState({ evolveQueue: queueSize(db) });
       print('info', `Evolve: ${r.linked} link, ${r.superseded} superseded, ${r.decayed} meluruh.`);
