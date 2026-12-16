@@ -53,10 +53,19 @@ export interface ReflectionInput {
 }
 
 export interface EvolveOptions {
-  /** Fungsi analisis LLM (opsional). Return link + kontradiksi. */
+  /** Fungsi analisis LLM per-note (opsional). Return link + kontradiksi. */
   analyze?: (note: MemoryNote, candidates: MemoryNote[]) => Promise<{
     links?: Array<{ toId: string; type: LinkType; strength?: number }>;
     supersedes?: string[];
+  }>;
+  /**
+   * Analyzer BATCH (M75) — 1 LLM call untuk semua note dalam satu pass.
+   * Lebih murah daripada per-note. Kalau ada, dipakai lebih dulu; per-note
+   * `analyze` dipanggil hanya untuk note yang batch analyzer ga tangani.
+   */
+  batchAnalyze?: (batch: Array<{ note: MemoryNote; candidates: MemoryNote[] }>) => Promise<{
+    links?: Array<{ fromId: string; toId: string; type: LinkType; strength?: number }>;
+    supersedes?: Array<{ fromId: string; toId: string }>;
   }>;
   /** Berapa note yang dilihat sebagai kandidat link. */
   candidateLimit?: number;
@@ -134,6 +143,8 @@ export async function evolvePass(
       return (b.note!.seq ?? 0) - (a.note!.seq ?? 0);
     });
 
+  // M75: kumpulkan kandidat dulu, lalu SATU panggilan batch analyzer.
+  const pending: Array<{ item: { id: number }; note: MemoryNote; candidates: MemoryNote[] }> = [];
   for (const { item, note } of items) {
     if (!note) continue;
     // Re-check dari DB (bukan dari cache di awal loop): note lain mungkin
@@ -149,10 +160,36 @@ export async function evolvePass(
       continue;
     }
     const candidates = findCandidates(db, fresh, opts.candidateLimit ?? 8);
-    let links: Array<{ toId: string; type: LinkType; strength?: number }> = [];
-    let supersedes: string[] = [];
+    pending.push({ item, note: fresh, candidates });
+  }
 
-    if (opts.analyze) {
+  // M75: SATU panggilan analyzer untuk seluruh batch (murah).
+  const batchLinks = new Map<string, Array<{ toId: string; type: LinkType; strength?: number }>>();
+  const batchSupersedes = new Map<string, string[]>();
+  if (opts.batchAnalyze && pending.length > 0) {
+    try {
+      const r = await opts.batchAnalyze(pending.map((p) => ({ note: p.note, candidates: p.candidates })));
+      for (const l of r.links ?? []) {
+        const arr = batchLinks.get(l.fromId) ?? [];
+        arr.push({ toId: l.toId, type: l.type, strength: l.strength ?? 1 });
+        batchLinks.set(l.fromId, arr);
+      }
+      for (const s of r.supersedes ?? []) {
+        const arr = batchSupersedes.get(s.fromId) ?? [];
+        arr.push(s.toId);
+        batchSupersedes.set(s.fromId, arr);
+      }
+    } catch {
+      // analyzer batch gagal → fallback heuristics (per-note di bawah)
+    }
+  }
+
+  for (const { item, note: fresh, candidates } of pending) {
+    let links = batchLinks.get(fresh.id) ?? [];
+    let supersedes = batchSupersedes.get(fresh.id) ?? [];
+
+    // Note yang batch analyzer ga tangani → per-note analyzer (kalau ada).
+    if (links.length === 0 && supersedes.length === 0 && opts.analyze) {
       try {
         const r = await opts.analyze(fresh, candidates);
         links = r.links ?? [];
@@ -166,20 +203,20 @@ export async function evolvePass(
     if (supersedes.length === 0) supersedes = detectConflicts(fresh, candidates);
 
     for (const l of links) {
-      if (l.toId === note.id) continue;
+      if (l.toId === fresh.id) continue;
       if (!getNote(db, l.toId)) continue;
-      linkNotes(db, note.id, l.toId, l.type, l.strength ?? 1);
+      linkNotes(db, fresh.id, l.toId, l.type, l.strength ?? 1);
       result.linked++;
     }
     for (const oldId of supersedes) {
-      if (oldId === note.id || !getNote(db, oldId)) continue;
-      resolveUpdates(db, note.id, oldId);
-      linkNotes(db, note.id, oldId, 'updates', 1);
+      if (oldId === fresh.id || !getNote(db, oldId)) continue;
+      resolveUpdates(db, fresh.id, oldId);
+      linkNotes(db, fresh.id, oldId, 'updates', 1);
       result.superseded++;
     }
 
     // Tulis balik ke file .md — file = sumber kebenaran, index cuma cache.
-    rewriteNoteFile(db, dir, note.id);
+    rewriteNoteFile(db, dir, fresh.id);
     result.processed++;
     doneIds.push(item.id);
   }

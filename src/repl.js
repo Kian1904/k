@@ -746,6 +746,41 @@ async function startREPL() {
 }
 
 /**
+ * M75 — bikin analyzer batch dari provider LLM aktif. Return undefined kalau
+ * LLM ga bisa dipakai (tanpa provider / tanpa API key) → evolve pakai
+ * heuristics.
+ */
+async function createBatchAnalyzer() {
+  try {
+    const { askWithFallback } = await import('./providers.ts');
+    const { createLlmAnalyzer } = await import('./core/memory-analyzer.ts');
+    // Cek ada provider aktif yang punya API key (kalau ga ada, LLM ga bisa
+    // dipanggil → pakai heuristics).
+    const { loadProviders } = await import('./providers-registry.ts');
+    const providers = loadProviders();
+    const anyKey = providers.some((p) => p.active && p.apiKey);
+    if (!anyKey) return undefined;
+    const perNote = createLlmAnalyzer((sys, usr) => askWithFallback(sys, usr));
+    return async (batch) => {
+      // Panggil analyzer per-note, tapi gabung hasilnya jadi SATU hasil batch.
+      const links = [];
+      const supersedes = [];
+      for (const { note, candidates } of batch) {
+        if (candidates.length === 0) continue;
+        try {
+          const r = await perNote(note, candidates);
+          for (const l of r.links ?? []) links.push({ fromId: note.id, ...l });
+          for (const s of r.supersedes ?? []) supersedes.push({ fromId: note.id, toId: s });
+        } catch { /* note ini dilewati, fallback heuristics */ }
+      }
+      return { links, supersedes };
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * M73 (WS-1) — evolve pass saat idle. Proses antrian memory: link note baru
  * ke note lama, resolve kontradiksi (updates), decay episode basi.
  * Kalau antrian kosong, cukup decay ringan. Semua best-effort.
@@ -768,7 +803,10 @@ async function runEvolveIfIdle() {
       await evolvePass(db, notesDir(dir));
       return;
     }
-    const r = await evolvePass(db, notesDir(dir));
+    // M75: analyzer LLM — 1 call per BATCH (bukan per note). Pakai provider
+    // aktif; kalau LLM ga tersedia/gagal → heuristics (evolve tetap jalan).
+    const batchAnalyze = await createBatchAnalyzer();
+    const r = await evolvePass(db, notesDir(dir), { batchAnalyze });
     if (shell && (r.linked > 0 || r.superseded > 0)) {
       shell.api.setState({ evolveQueue: queueSize(db) });
       print('info', `Evolve: ${r.linked} link, ${r.superseded} superseded, ${r.decayed} meluruh.`);
