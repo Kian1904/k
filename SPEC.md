@@ -52,6 +52,32 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
 - Evolution = LLM call batch saat idle (queue), bukan inline per note.
 - Retrieval: FTS5 match → 1-hop link expansion → boost dari strength +
   retrieval_count.
+
+**M73 hasil faktual (implementasi, 1794 pass / 0 fail):**
+- `src/core/memory-graph.ts` — schema (memory_notes, memory_links, memory_queue),
+  note .md + index, relasi bertipe, resolveUpdates (is_latest + superseded_by),
+  decayEpisodes (episode → strength turun), retrieveNotes (keyword + 1-hop
+  expansion + boost), reindexFromFiles (device yang cuma sync file).
+- `src/core/memory-evolve.ts` — evolvePass (batch, analyzer LLM OPSIONAL:
+  tanpa LLM tetap jalan via heuristics), conflict detection, rewrite file .md.
+- `src/core/memory-reflect.ts` — autoReflect: task selesai → note EPISODE
+  (jejak langkah), deterministik tanpa LLM call.
+- `src/core/execution/memory.ts` — `remember` dual-write (decisions + graph).
+- `/memory` command: status | list <q> | show <id> | evolve | sync.
+- Evolve pass jalan OTOMATIS saat agent idle (repl.js), bukan manual doang.
+- **4 BUG nyata ketemu & diperbaiki saat E2E test:**
+  1. hash 32-bit COLLIDE → "…tag v1" dan "…tag v2" dapet ID sama → note
+     kedua menimpa yang pertama (sejarah hilang). Fix: FNV-1a 64-bit + salt.
+  2. note lama ditulis ulang dengan nilai baru → "superseded" ga berarti apa-apa.
+     Fix: note lama ga ditimpa (sejarah utuh).
+  3. conflict detection butuh overlap >= 2 → kasus nyata (1 keyword) ga
+     terdeteksi. Fix: overlap >= 1 ATAU title sama.
+  4. supersede TERBALIK (note lama nge-supersede note baru) → karena
+     created_at sama-ms + cache basi. Fix: re-check is_latest dari DB per
+     iterasi + tie-break seq (rowid) + proses dari yang terbaru.
+- **BELUM**: analyzer LLM beneran (butuh wiring ke provider), vault path
+  `~/storage/shared/hermes/kian-memory/` (folder kiem diarahkan ke situ),
+  secret redaction, cloud evolve + local sync (sync file antar device).
 - Auto-forget: episode expired di-purge saat evolve pass; noise filter.
 
 ### WS-2 — TUI v2 (fondasi visual)
