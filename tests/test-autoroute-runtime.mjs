@@ -12,7 +12,7 @@
 // Written by K'
 
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';

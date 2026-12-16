@@ -8,7 +8,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -57,7 +57,9 @@ try {
   {
     // PENTING: pakai path ABSOLUT ke index.js. cwd-nya folder temp, jadi
     // 'index.js' relatif akan dicari di folder temp dan gagal (MODULE_NOT_FOUND).
-    const child = spawn(process.execPath, ['--import', pathToFileURL(path.join(ROOT, "bin", "tsx-register.mjs")).href, pathToFileURL(path.join(ROOT, 'index.js')).href], {
+    // --import butuh URL (path Windows pakai backslash → gagal resolve).
+    // Script utama cukup path absolut biasa (cocok di semua OS).
+    const child = spawn(process.execPath, ['--import', pathToFileURL(path.join(ROOT, "bin", "tsx-register.mjs")).href, path.join(ROOT, 'index.js')], {
       cwd: CWD,
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...process.env, HOME: TMP_HOME, K_STREAM: '0', K_NO_COLOR: '1' },
