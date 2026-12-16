@@ -74,6 +74,23 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   matrix Ubuntu/macOS/Windows di GitHub Actions.
 - Termux tetap platform rujukan; OS lain "unproven" sampai CI hijau.
 
+**M72 hasil faktual (CI hijau = bukti, bukan klaim):**
+- `.github/workflows/ci.yml` — matrix ubuntu/macos/windows × node 22/24/26
+  + job typecheck terpisah. ✅ ubuntu 22/24/26, macos 24/26, typecheck hijau.
+- ✅ **Nol native dependency** (ink/react/chalk/dotenv pure JS).
+- ✅ `node:sqlite` built-in (unflagged sejak Node 22.13) → engines bumped
+  `>=22.5`.
+- **BUG PRODUKSI ketemu & diperbaiki**: `isSafePath` banding `realpath(file)`
+  vs ALLOW_ROOT unresolved → di macOS (/var, /tmp = symlink ke /private/*)
+  SEMUA file workspace ditolak. Fix: realpath-kan ALLOW_ROOT juga.
+- **CI gotcha**: package `is-in-ci` (dipakai ink) aktif kalau env punya CI →
+  ink cuma nulis frame terakhir → capture kosong → test renderer mati.
+  Fix: preload `tests/ci-off.mjs` (set CI=false sebelum ink di-import).
+- **Windows**: shell per-platform (Git Bash > cmd.exe), pathToFileURL untuk
+  argumen `--import`. MASIH 5 file merah (15 fail): bash-workspace,
+  env-intel, observability-mcp-install, streaming, task-resume — asumsi
+  unix (shell cmd.exe, separator, tmpdir). Tahap 2 (belum) =|Windows-native.
+
 ### WS-4 — Agent Tools & Runtime (2026-12-16, kekurangan terbesar SPEC v0.2)
 Kekurangan: SPEC lama mendefinisikan interface & tampilan, tapi tidak
 mendefinisikan PERTUMBUHAN KEMAMPUAN. 15 built-in action (read, bash,
