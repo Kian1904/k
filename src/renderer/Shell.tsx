@@ -14,6 +14,7 @@ import { Trace, type TraceStep } from './Trace.tsx';
 import { StatusBar } from './StatusBar.tsx';
 import { Spinner } from './Spinner.tsx';
 import { Sidebar, type SidebarState } from './Sidebar.tsx';
+import { PulseLine } from './PulseLine.tsx';
 
 /** Ambang desktop: sidebar muncul mulai lebar ini. */
 export const DESKTOP_MIN_WIDTH = 100;
@@ -42,6 +43,8 @@ export interface ShellState {
   streaming?: string | null;
   /** M68 tahap-3 — data sidebar desktop (opsional; kosong = sidebar skip seksi). */
   sidebar?: SidebarState;
+  /** M69 — cwd buat PulseLine/WarpBar (dipendekkan otomatis ~). */
+  cwd?: string;
 }
 
 export interface ShellApi {
@@ -230,12 +233,18 @@ export function Shell({
         )}
       </Box>
 
-      {/* Input */}
-      <Box borderStyle="round" borderColor={state.busy ? 'yellow' : 'gray'} paddingX={1}>
+      {/* Input — WarpBar (M69): border = warna mode, info ringkas di dalam. */}
+      <Box
+        borderStyle="round"
+        borderColor={state.busy ? 'yellow' : state.mode === 'YOLO' ? 'red' : state.mode === 'WELL-WELL' ? 'yellow' : 'green'}
+        paddingX={1}
+      >
         {state.busy ? (
           <Spinner active label={state.status || 'bekerja...'} color="yellow" />
         ) : (
           <>
+            <Text color="gray">{state.provider || state.model} · </Text>
+            {state.cwd && <Text color="gray">{state.cwd === '/' ? '/' : state.cwd.replace(/^\/data\/data\/com\.termux\/files\/home/, '~')} · </Text>}
             <Text color="cyan">{'> '}</Text>
             <Text>{input}</Text>
             <Text color="gray">▌</Text>
@@ -299,6 +308,19 @@ export function Shell({
       )}
 
       {footer}
+
+      {/* PulseLine (M69): selalu di paling bawah, EKG idle / spinner busy */}
+      <Box paddingX={1}>
+        <PulseLine
+          model={state.model}
+          cwd={state.cwd}
+          mode={state.mode}
+          ctxPercent={state.ctxPercent}
+          evolveQueue={state.evolveQueue}
+          busy={state.busy}
+          busyStatus={state.status}
+        />
+      </Box>
     </Box>
   );
 }
