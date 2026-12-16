@@ -35,6 +35,15 @@ export function describeEnvironment(env) {
 }
 
 export function getFreeDisk() {
+  // M72 (WS-3): pakai fs.statfsSync (cross-platform, tanpa shell) — perintah
+  // `df -k` cuma ada di unix, di Windows gagal → freeDisk 0.
+  try {
+    if (typeof fs.statfsSync === 'function') {
+      const stats = fs.statfsSync(process.cwd());
+      // bavail * bsize = byte yang tersedia untuk user
+      return Math.round((stats.bavail * stats.bsize) / 1024 / 1024);
+    }
+  } catch { /* fallback ke df */ }
   try {
     const out = execSync('df -k . 2>/dev/null | tail -1', { encoding: 'utf8' });
     const parts = out.trim().split(/\s+/);

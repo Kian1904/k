@@ -35,7 +35,9 @@ for f in tests/test-*.mjs; do
     else
       failed_files="$failed_files $f(exit=$code)"
       printf 'FAIL %-34s %s pass, %s fail\n' "$(basename "$f")" "$p" "$fl"
-      printf '%s\n' "$out" | grep -E '^  ✗' | head -8
+      # M72 (WS-3): print detail assertion yang gagal — pola test repo vary
+      # ("✗ " / "FAIL " / "not ok"), showcukupin agar CI informatif.
+      printf '%s\n' "$out" | grep -E '^[[:space:]]*(✗|FAIL|not ok)' | head -8
     fi
   else
     printf 'ok   %-34s %s pass, %s fail\n' "$(basename "$f")" "$p" "$fl"

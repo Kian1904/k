@@ -12,9 +12,15 @@ import { executeCode } from '../src/core/execution/code.ts';
 
 let pass = 0;
 let fail = 0;
+let skip = 0;
 async function test(name, fn) {
   try {
-    await fn();
+    const r = await fn();
+    if (r === 'skip') {
+      skip++;
+      console.log(`skip ${name}`);
+      return;
+    }
     pass++;
     console.log(`ok   ${name}`);
   } catch (e) {
@@ -23,8 +29,31 @@ async function test(name, fn) {
   }
 }
 
+/**
+ * M72 (WS-3): python tidak ada di semua platform (Windows CI belum punya
+ * Python). Test python yang butuh runtime asli di-SKIP kalau ga ada — itu
+ * konfigurasi environment, bukan kegagalan produk. Test node selalu jalan.
+ */
+function hasPython() {
+  const sep = process.platform === 'win32' ? ';' : ':';
+  const pathDirs = (process.env.PATH || '').split(sep).filter(Boolean);
+  const names = process.platform === 'win32' ? ['python.exe', 'python3.exe', 'python'] : ['python3', 'python'];
+  for (const dir of pathDirs) {
+    for (const n of names) {
+      try {
+        fs.accessSync(path.join(dir, n), fs.constants.X_OK);
+        return true;
+      } catch { /* next */ }
+    }
+  }
+  return false;
+}
+
+const pythonAvailable = hasPython();
+
 async function main() {
   await test('python: kode dijalankan, stdout jadi hasil', async () => {
+    if (!pythonAvailable) return 'skip';
     const r = await executeCode('python', 'print(2 + 3)');
     assert.ok(r.ok, `gagal: ${r.stderr}`);
     assert.equal(r.stdout.trim(), '5');
@@ -33,6 +62,7 @@ async function main() {
   });
 
   await test('python: stdout multi-baris dipertahankan', async () => {
+    if (!pythonAvailable) return 'skip';
     const r = await executeCode('python', 'print("a")\nprint("b")');
     assert.ok(r.ok);
     assert.match(r.stdout, /a/);
@@ -40,6 +70,7 @@ async function main() {
   });
 
   await test('python: kode salah → stderr + ok=false, bukan crash', async () => {
+    if (!pythonAvailable) return 'skip';
     const r = await executeCode('python', 'raise ValueError("boom")');
     assert.equal(r.ok, false);
     assert.match(r.stderr, /boom/);
@@ -65,7 +96,7 @@ async function main() {
 
   await test('timeout → timedOut=true + pesan jelas', async () => {
     const r = await executeCode('python', 'import time\ntime.sleep(30)', {
-      resolve: async () => '/usr/bin/python3',
+      resolve: async () => process.execPath,
       run: async () => {
         await new Promise((r2) => setTimeout(r2, 50));
         throw Object.assign(new Error('timeout'), { killed: true, signal: 'SIGTERM', stdout: '', stderr: '' });
@@ -78,7 +109,7 @@ async function main() {
 
   await test('output kepanjangan di-clamp + ditandai truncated', async () => {
     const r = await executeCode('python', 'print("x" * 50000)', {
-      resolve: async () => '/usr/bin/python3',
+      resolve: async () => process.execPath,
       run: async () => ({ stdout: 'x'.repeat(50000), stderr: '', code: 0 }),
     });
     assert.ok(r.truncated, 'truncated ga ke-set');
@@ -114,7 +145,7 @@ async function main() {
     assert.ok(ACTION_FORMAT.includes('CODE:'), 'format CODE kurang');
   });
 
-  console.log(`\n=== TOTAL: ${pass} pass, ${fail} fail ===`);
+  console.log(`\n=== TOTAL: ${pass} pass, ${fail} fail${skip ? `, ${skip} skip` : ''} ===`);
   process.exit(fail > 0 ? 1 : 0);
 }
 main();

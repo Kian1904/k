@@ -10,13 +10,22 @@ try {
   // M72 (WS-3): bandingkan REALPATH. macOS: /var → /private/var symlink, jadi
   // `pwd` balikin /private/var/... sementara mkdtemp bikin /var/... — isinya
   // sama tapi string-nya beda. realpath() normalisasi dua-duanya.
-  const realRoot = fs.realpathSync(root);
-  const realOut = fs.realpathSync(result.stdout.trim());
+  // Di Windows, `pwd` (Git Bash) kasih path BACKSLASH — normalisasi separator
+  // juga, atau perbandingan string selalu gagal.
+  const norm = (p) => {
+    try {
+      return fs.realpathSync(p).replace(/\\/g, '/');
+    } catch {
+      return String(p).replace(/\\/g, '/');
+    }
+  };
+  const realRoot = norm(root);
+  const realOut = norm(result.stdout.trim());
   const ok = result.ok && realOut === realRoot;
   console.log(
     ok
       ? 'PASS bash defaults to workspace cwd'
-      : `FAIL bash cwd: got=${result.stdout.trim()} want=${root} (real ${realOut} vs ${realRoot})`
+      : `FAIL bash cwd: got=${JSON.stringify(result.stdout.trim())} want=${JSON.stringify(root)} (norm ${realOut} vs ${realRoot}) stderr=${JSON.stringify(result.stderr)}`
   );
   if (!ok) process.exitCode = 1;
 } finally { fs.rmSync(root, { recursive: true, force: true }); }
