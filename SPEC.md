@@ -1,4 +1,4 @@
-# K' — SPEC
+# K' — SPEC v0.2
 
 > Dokumen ini adalah SUMBER KEBENARAN project. Semua AI (Claude/Gemini/Qwen/ChatGPT)
 > WAJIB baca file ini sebelum kerja apapun. Chat/history tidak dianggap sumber
@@ -8,6 +8,59 @@
 Membangun agentic AI CLI otonom (setara Claude Code / Codex / Gemini CLI /
 Hermes Agent) yang jalan di Termux, ditenagai LLM API gratisan (multi-provider
 cascade). Setelah stabil, dihubungkan ke aplikasi profitable via MCP plugin system.
+
+## ERA v0.1 — WORKSTREAMS & FINISH LINE (2026-12-16)
+
+Era milestone build-up (M18–M67) selesai: agent core, squad, approval,
+budget, observability, memory retrieval, compaction — semua jalan dan
+teruji (baseline 1719 pass / 104 file di Termux + cloud `kian-build`).
+Sekarang masuk era **v0.1: produk pertama yang JADI**. Kerja tidak lagi
+diorganisir sebagai milestone lepas, tapi sebagai 3 workstream (WS).
+Milestone tetap ada (M68, M69, ...) sebagai satuan kerja + bukti test,
+dan tiap milestone baru WAJIB nyebut workstream-nya.
+
+### Finish line v0.1 — tag `v0.1.0` dirilis kalau 3 ini centang semua:
+1. **Cross-platform**: `npm install && npm test` hijau di ≥2 OS non-Termux
+   (Ubuntu + macOS atau Windows) via CI matrix.
+2. **Memory evolve end-to-end**: task selesai → reflect pass → note .md
+   + link bertipe → decay/strengthen jalan → retrieval pakai graph.
+3. **TUI v2**: Trace/Spinner/DiffBlock/StatusBar + streaming, jalan di
+   Termux tanpa flicker; `tui.js` ANSI-manual sudah dihapus.
+
+### WS-1 — Memory "link-it, grow with u" (jantung produk)
+- Konsep: gabungan A-MEM (Zettelkasten agentic, link + evolution) dan
+  Supermemory (relasi bertipe updates/extends/derives, lifecycle per
+  tipe memory, dreaming = evolution batch deferred).
+- Evolve istilah resmi (pilihan user, bukan "dream"/"reflect").
+- Arsitektur: `.md` per note (human-readable, Obsidian-style) + SQLite
+  sebagai indeks (`notes`, `links(from,to,type,strength,created)`, FTS5).
+- Relasi bertipe + `is_latest` flag (kontradiksi: yang baru menang untuk
+  "true now", sejarah utuh). Tipe memory: fact / preference / episode
+  (episode decay, preference strengthen).
+- Evolution = LLM call batch saat idle (queue), bukan inline per note.
+- Retrieval: FTS5 match → 1-hop link expansion → boost dari strength +
+  retrieval_count.
+- Auto-forget: episode expired di-purge saat evolve pass; noise filter.
+
+### WS-2 — TUI v2 (fondasi visual)
+- Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
+- Selamatkan arsitektur `renderer/Shell.tsx` (dumb shell + ShellApi
+  boundary ke repl.js) dan kembangkan.
+- Komponen baru: `Trace.tsx` (tool-call bullet + hasil terkompres `└`),
+  `Spinner.tsx` (braille frames), `DiffBlock.tsx` (+/− inline),
+  `StatusBar.tsx` (model/ctx%/mode/evolve queue/cost),
+  `MarkdownText.tsx`. Streaming text per-chunk via Ink state.
+- Layout adaptif: mobile (Termux, single column) dan desktop (≥100 kolom
+  → sidebar TASKS/SESSION/GIT/MODEL/EVOLVE).
+- Signature: session replay dari task-journal.
+- Build berat (test suite, typecheck, bundling) jalan di cloud machine
+  `kian-build` (InstaBox, Node 26.15) — HP hanya edit + push. Alur:
+  edit di HP → push github → pull+build+test di cloud → fix balik.
+
+### WS-3 — Cross-platform
+- Audit dependency native (target: nol), path handling (win32!), CI
+  matrix Ubuntu/macOS/Windows di GitHub Actions.
+- Termux tetap platform rujukan; OS lain "unproven" sampai CI hijau.
 
 ## Keputusan Arsitektur (FINAL, jangan didebat ulang tanpa alasan baru)
 
