@@ -1,0 +1,112 @@
+/**
+ * test-memory-remember-m73.mjs — M73 (WS-1): integrasi remember → note.
+ *
+ * Cover: executeRemember dual-write (decisions + memory graph), graph
+ * best-effort (kalau graph gagal, remember tetap sukses), /memory command.
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { executeRemember } from '../src/core/execution/memory.ts';
+import { openMemoryDb, closeMemoryDb, getNote, queueSize } from '../src/core/memory-graph.ts';
+
+let pass = 0;
+let fail = 0;
+async function test(name, fn) {
+  try {
+    await fn();
+    pass++;
+    console.log(`ok   ${name}`);
+  } catch (e) {
+    fail++;
+    console.log(`FAIL ${name}: ${e.message}`);
+  }
+}
+
+async function main() {
+  await test('remember: dual write — decisions + graph note', async () => {
+    const saved = [];
+    const graphCalls = [];
+    const r = executeRemember('prefer_esm', 'pakai ESM import', 'build', {
+      saveDecision: (input) => saved.push(input),
+      toGraph: (key, value, ctx) => graphCalls.push([key, value, ctx]),
+    });
+    assert.equal(r.key, 'prefer_esm');
+    assert.equal(saved.length, 1, 'decisions ga ke-save');
+    assert.equal(saved[0].value, 'pakai ESM import');
+    assert.equal(graphCalls.length, 1, 'graph ga ditulis');
+    assert.equal(graphCalls[0][0], 'prefer_esm');
+  });
+
+  await test('remember: graph gagal → remember tetap sukses (best-effort)', async () => {
+    const saved = [];
+    const r = executeRemember('k', 'v', undefined, {
+      saveDecision: (input) => saved.push(input),
+      toGraph: () => { throw new Error('graph ledak'); },
+    });
+    assert.equal(r.value, 'v', 'remember harus tetap sukses');
+    assert.equal(saved.length, 1);
+  });
+
+  await test('remember: note beneran muncul di memory graph + antri evolve', async () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kian-mem-int-'));
+    const prevHome = process.env.HOME;
+    process.env.HOME = base;
+    try {
+      executeRemember('deploy_tag', 'deploy pakai tag v1', 'release', {
+        saveDecision: () => {},
+      });
+      const db = openMemoryDb(path.join(base, '.kian_data', 'memory.db'));
+      const row = db
+        .prepare("SELECT id FROM memory_notes WHERE title = 'deploy_tag'")
+        .get();
+      assert.ok(row?.id, 'note ga ada di graph');
+      const note = getNote(db, String(row.id));
+      assert.equal(note.content, 'deploy pakai tag v1');
+      assert.equal(note.type, 'fact');
+      assert.ok(queueSize(db) >= 1, 'note ga antri evolve');
+      closeMemoryDb();
+    } finally {
+      if (prevHome === undefined) delete process.env.HOME;
+      else process.env.HOME = prevHome;
+      try { fs.rmSync(base, { recursive: true, force: true }); } catch { /* ignore */ }
+    }
+  });
+
+  await test('remember: nilai BERBEDA dengan key sama → dua note (update)', async () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kian-mem-int2-'));
+    const prevHome = process.env.HOME;
+    process.env.HOME = base;
+    try {
+      executeRemember('model_pilihan', 'pakai deepseek', 'ctx', { saveDecision: () => {} });
+      executeRemember('model_pilihan', 'pakai qwen3', 'ctx', { saveDecision: () => {} });
+      const db = openMemoryDb(path.join(base, '.kian_data', 'memory.db'));
+      const rows = db
+        .prepare("SELECT id, content FROM memory_notes WHERE title = 'model_pilihan'")
+        .all();
+      assert.equal(rows.length, 2, 'dua nilai beda harus dua note');
+      closeMemoryDb();
+    } finally {
+      if (prevHome === undefined) delete process.env.HOME;
+      else process.env.HOME = prevHome;
+      try { fs.rmSync(base, { recursive: true, force: true }); } catch { /* ignore */ }
+    }
+  });
+
+  await test('/memory: command export + subcommand terdaftar', async () => {
+    const { handleMemory } = await import('../src/commands/memory.ts');
+    assert.equal(typeof handleMemory, 'function');
+    const src = fs.readFileSync(
+      path.join(path.dirname(new URL(import.meta.url).pathname), '../src/commands/memory.ts'),
+      'utf8'
+    );
+    for (const sub of ['status', 'list', 'show', 'evolve', 'sync']) {
+      assert.ok(src.includes(`'${sub}'`), `subcommand ${sub} ga ada`);
+    }
+  });
+
+  console.log(`\n=== TOTAL: ${pass} pass, ${fail} fail ===`);
+  process.exit(fail > 0 ? 1 : 0);
+}
+main();

@@ -111,6 +111,12 @@ ACTION: remember
 KEY: <identifier singkat snake_case, contoh: prefer_esm_import>
 VALUE: <keputusan yang perlu diingat lintas sesi>
 
+Catatan memory (M73): setiap ACTION remember jadi NOTE PERMANEN di memory
+graph (file .md + index), dan note-nya nantik di-link ke note lain yang
+serupa, di-update kalau waktunya berubah, dan episode basi otomatis meluruh.
+Jadi pakai remember buat hal yang MEMANG berubah perilaku agent ke depan —
+bukan buat log sementara.
+
 Format delegate CLI agent eksternal (wajib approval KIANNNNN + sandbox):
 REASONING: <alasan singkat>
 ACTION: delegate

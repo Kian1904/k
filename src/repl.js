@@ -14,6 +14,7 @@ import { readEnv } from './env.js';
 import { classifyIntent } from './intent.js';
 import { readFileSafe, loadAgentMd } from './utils/fs.js';
 import { handleModel } from './commands/model.ts';
+import { handleMemory } from './commands/memory.ts';
 import { handleUsage } from './commands/usage.ts';
 import { handleConnect } from './commands/connect.ts';
 import { handleAuth } from './commands/auth.ts'; // BARU
@@ -172,6 +173,13 @@ async function startREPL() {
     if (instruction.toLowerCase().startsWith('/model')) {
       const arg = instruction.split(' ').slice(1).join(' ').trim();
       await handleModel(arg);
+      continue;
+    }
+
+    // /memory [sub]
+    if (instruction.toLowerCase().startsWith('/memory')) {
+      const arg = instruction.split(' ').slice(1).join(' ').trim();
+      await handleMemory(arg);
       continue;
     }
 
@@ -453,6 +461,7 @@ async function startREPL() {
         { cmd: '/help', desc: 'Tampilkan bantuan ini' },
         { cmd: '/exit', desc: 'Keluar dari KIANNNNN' },
         { cmd: '/model', desc: 'Lihat atau ganti model AI' },
+        { cmd: '/memory', desc: 'Memory graph: status | list <q> | show <id> | evolve | sync' },
         { cmd: '/usage', desc: 'Statistik penggunaan sesi ini' },
         { cmd: '/connect', desc: 'Kelola koneksi MCP (plugin)' },
         { cmd: '/auth', desc: 'Kelola autentikasi & registrasi provider AI (BARU)' },
