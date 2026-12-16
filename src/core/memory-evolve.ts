@@ -202,6 +202,21 @@ export async function evolvePass(
     if (links.length === 0) links = heuristicLinks(fresh, candidates);
     if (supersedes.length === 0) supersedes = detectConflicts(fresh, candidates);
 
+    // M75: dalam satu batch, HANYA note yang lebih baru boleh supersede yang
+    // lebih lama. Tanpa ini, dua note yang saling tumpang tindih bisa saling
+    // supersede (A supersede B DAN B supersede A → dua-duanya is_latest=0).
+    if (supersedes.length > 0) {
+      supersedes = supersedes.filter((oldId) => {
+        const old = getNote(db, oldId);
+        if (!old) return false;
+        // same-ms created_at → pakai seq (rowid) sebagai penentu
+        const newer =
+          old.created_at < fresh.created_at ||
+          (old.created_at === fresh.created_at && (old.seq ?? 0) < (fresh.seq ?? 0));
+        return newer;
+      });
+    }
+
     for (const l of links) {
       if (l.toId === fresh.id) continue;
       if (!getNote(db, l.toId)) continue;
