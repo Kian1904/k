@@ -76,7 +76,7 @@ const baseState = {
 // ── 4. shouldUseInk: butuh K_UI=ink + TTY ────────────────────────────────────
 {
   const { shouldUseInk } = await import('../src/squad-ui.js');
-  check('tanpa K_UI → false', shouldUseInk({ env: {}, stdout: { isTTY: true } }) === false);
+  check('tanpa K_UI + TTY → true (M69: ink default)', shouldUseInk({ env: {}, stdout: { isTTY: true } }) === true);
   check('K_UI=ink tanpa TTY → false', shouldUseInk({ env: { K_UI: 'ink' }, stdout: { isTTY: false } }) === false);
   check('K_UI=ink + TTY → true', shouldUseInk({ env: { K_UI: 'ink' }, stdout: { isTTY: true } }) === true);
   check('K_UI=plain → false', shouldUseInk({ env: { K_UI: 'plain' }, stdout: { isTTY: true } }) === false);

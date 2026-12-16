@@ -46,6 +46,9 @@ export function renderPlainSquad(state) {
 
 export function shouldUseInk({ env = process.env, stdout = process.stdout } = {}) {
   const mode = readEnv('UI', { env });
-  if (mode !== 'ink') return false;
+  // M69: ink = DEFAULT saat TTY (WarpBar + PulseLine langsung tampil tanpa setup).
+  // Opt-out eksplisit: K_UI=plain. Opt-in tetap dihormat untuk non-TTY test.
+  if (mode === 'plain') return false;
+  if (mode === 'ink') return Boolean(stdout?.isTTY);
   return Boolean(stdout?.isTTY);
 }
