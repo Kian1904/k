@@ -54,8 +54,35 @@ function codeMaxBuffer(): number {
  *  3. fallback system path Termux (dipakai kalau PATH user sempit).
  *
  * Cek existence pakai fs.access X_OK — bukan `which` (buang subprocess).
+ *
+ * M72 (WS-3):existensi ≠ bisa jalan. Di Windows, `python3` bisa jadi Microsoft
+ * Store alias stub (ada di PATH tapi nge-launch Store, bukan interpreter).
+ * Jadi kandidat di-PROBE (`--version`) dan yang pertama benar-benar jalan
+ * dipakai. Probe di-cache supaya ga repeat.
  */
+const runtimeCache = new Map<string, string | null>();
+
+async function probeWorks(file: string): Promise<boolean> {
+  try {
+    const { spawn } = await import('node:child_process');
+    return await new Promise<boolean>((resolve) => {
+      const child = spawn(file, ['--version'], { stdio: 'ignore' });
+      const timer = setTimeout(() => {
+        child.kill();
+        resolve(false);
+      }, 4000);
+      child.on('error', () => { clearTimeout(timer); resolve(false); });
+      child.on('close', (code) => { clearTimeout(timer); resolve(code === 0); });
+    });
+  } catch {
+    return false;
+  }
+}
+
 async function resolveRuntime(lang: CodeLang): Promise<string | null> {
+  const cached = runtimeCache.get(lang);
+  if (cached !== undefined) return cached;
+
   const fs = await import('node:fs/promises');
   const override = lang === 'python'
     ? readEnv('CODE_PYTHON')
@@ -72,22 +99,44 @@ async function resolveRuntime(lang: CodeLang): Promise<string | null> {
   }
   for (const c of candidates) {
     if (!c) continue;
-    try {
-      if (c.includes('/')) {
-        await fs.access(c, fs.constants.X_OK);
-        return c;
-      }
-      // nama biasa: PATH lookup manual
-      const pathEnv = process.env.PATH ?? '';
-      for (const dir of pathEnv.split(':')) {
-        if (!dir) continue;
-        const full = `${dir}/${c}`;
-        try {
-          await fs.access(full, fs.constants.X_OK);
-          return full;
-        } catch { /* next */ }
-      }
-    } catch { /* next */ }
+    const resolved = c.includes('/')
+      ? (await exists(c) ? c : null)
+      : await lookupInPath(c);
+    if (!resolved) continue;
+    // Probe: pastikan runtime beneran bisa jalan (Windows Store stub gagal).
+    if (await probeWorks(resolved)) {
+      runtimeCache.set(lang, resolved);
+      return resolved;
+    }
+  }
+  runtimeCache.set(lang, null);
+  return null;
+}
+
+async function exists(p: string): Promise<boolean> {
+  try {
+    const fs = await import('node:fs/promises');
+    await fs.access(p, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Cari nama binary di PATH (cross-platform). */
+async function lookupInPath(name: string): Promise<string | null> {
+  const pathEnv = process.env.PATH ?? '';
+  const sep = process.platform === 'win32' ? ';' : ':';
+  const exts =
+    process.platform === 'win32'
+      ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)
+      : [''];
+  for (const dir of pathEnv.split(sep)) {
+    if (!dir) continue;
+    for (const ext of exts) {
+      const full = `${dir}/${name}${ext}`;
+      if (await exists(full)) return full;
+    }
   }
   return null;
 }

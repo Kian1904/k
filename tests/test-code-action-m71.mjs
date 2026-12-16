@@ -6,6 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { executeCode } from '../src/core/execution/code.ts';
@@ -40,10 +41,16 @@ function hasPython() {
   const names = process.platform === 'win32' ? ['python.exe', 'python3.exe', 'python'] : ['python3', 'python'];
   for (const dir of pathDirs) {
     for (const n of names) {
+      const full = path.join(dir, n);
       try {
-        fs.accessSync(path.join(dir, n), fs.constants.X_OK);
+        fs.accessSync(full, fs.constants.X_OK);
+      } catch { continue; }
+      //_existensi ≠ bisa jalan: Windows Store "python3" alias nge-launch
+      // Store, bukan interpreter. Probe beneran (synchronous).
+      try {
+        execFileSync(full, ['--version'], { stdio: 'ignore', timeout: 5000 });
         return true;
-      } catch { /* next */ }
+      } catch { /* stub / tidak jalan */ }
     }
   }
   return false;
