@@ -1,0 +1,55 @@
+name: 🧪 CI
+
+# WS-3 (M72): cross-platform verification.
+#   - Matrix test: 3 OS × 3 Node major (node:sqlite unflagged sejak 22.13).
+#   - Typecheck: sekali saja di Node terbaru (@types/node = 26).
+#   - Nol native dependency → install bersih di semua OS.
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: 'bash'
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: ['22', '24', '26']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Install deps
+        run: npm install --include=dev --no-audit --no-fund
+
+      - name: Test suite
+        run: bash run-suite.sh
+
+      - name: Smoke — CLI boot
+        run: node --import tsx index.js --help
+        continue-on-error: true
+
+  typecheck:
+    name: typecheck (node 26)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - run: npm install --include=dev --no-audit --no-fund
+      - run: npx tsc --noEmit

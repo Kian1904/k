@@ -15,6 +15,7 @@ import { StatusBar } from './StatusBar.tsx';
 import { Spinner } from './Spinner.tsx';
 import { Sidebar, type SidebarState } from './Sidebar.tsx';
 import { PulseLine } from './PulseLine.tsx';
+import { shortenCwd } from './paths.ts';
 
 /** Ambang desktop: sidebar muncul mulai lebar ini. */
 export const DESKTOP_MIN_WIDTH = 100;
@@ -244,7 +245,7 @@ export function Shell({
         ) : (
           <>
             <Text color="gray">{state.provider || state.model} · </Text>
-            {state.cwd && <Text color="gray">{state.cwd === '/' ? '/' : state.cwd.replace(/^\/data\/data\/com\.termux\/files\/home/, '~')} · </Text>}
+            {state.cwd && <Text color="gray">{shortenCwd(state.cwd)} · </Text>}
             <Text color="cyan">{'> '}</Text>
             <Text>{input}</Text>
             <Text color="gray">▌</Text>

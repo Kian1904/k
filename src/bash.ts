@@ -14,6 +14,7 @@
 
 import { exec } from 'child_process';
 import { promisify } from 'util';
+import fs from 'fs';
 import { readEnv } from './env.js';
 import { getWorkspaceRoot } from './core/workspace.ts';
 
@@ -71,6 +72,30 @@ function sendLimit(): number {
 }
 
 /**
+ * Shell untuk eksekusi command, per-platform (M72, WS-3).
+ *
+ * Linux/macOS/Termux: /bin/sh (default, dan env override K_BASH_SHELL).
+ * Windows: cari Git Bash (umum ada di runner & dev machine), fallback cmd.exe.
+ * Return undefined = pakai default Node.
+ */
+function shellForPlatform(): string | undefined {
+  const override = readEnv('BASH_SHELL');
+  if (override) return override;
+  if (process.platform !== 'win32') return undefined;
+  const candidates = [
+    'C:\\Program Files\\Git\\bin\\bash.exe',
+    'C:\\Program Files\\Git\\usr\\bin\\bash.exe',
+    'C:\\Program Files (x86)\\Git\\bin\\bash.exe',
+  ];
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c)) return c;
+    } catch { /* next */ }
+  }
+  return undefined; // cmd.exe (default Node) — Command Prompt limited
+}
+
+/**
  * Potong teks kalau kelewat batas, plus penanda eksplisit.
  */
 function clamp(text: unknown, limit: number, label: string): { text: string; cut: boolean } {
@@ -102,6 +127,11 @@ export async function runCommand(command: string, { cwd = getWorkspaceRoot() }: 
       timeout: tMs,
       maxBuffer: tBuf,
       cwd,
+      // M72 (WS-3): shell per-platform. Tanpa ini, Windows default-nya cmd.exe
+      // dan command bash-style (ls -la, grep, &&) gagal diam-diam. Di Windows
+      // Cari Git Bash dulu (ada di runner & di dev machine biasanya), fallback
+      // ke cmd.exe kalau ga ketemu.
+      shell: shellForPlatform(),
     });
 
     const out = clamp(stdout.trim(), limit, 'stdout');

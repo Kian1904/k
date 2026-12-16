@@ -8,6 +8,8 @@
 import React from 'react';
 import { Text } from 'ink';
 import { BRAILLE_FRAMES } from './Spinner.tsx';
+import { osHomedir, shortenCwd } from './paths.ts';
+
 
 /** Fase EKG — berputar pelan (660ms per frame, jangan buru-buru). */
 const EKG_FRAMES = ['‿', '︱', 'ノ', '︱'];
@@ -39,8 +41,9 @@ export function PulseLine({
     return () => clearInterval(timer);
   }, []);
 
-  // cwd dipendekkan: home → ~, root → /, container marker kalau ada.
-  const cwdShort = !cwd ? null : cwd === '/' ? '/' : cwd.replace(/^\/data\/data\/com\.termux\/files\/home/, '~');
+  // cwd dipendekkan: home → ~, root → /. Pakai helper paths.ts supaya
+  // jalan di Termux, Linux, macOS, Windows (path Termux cuma salah satu).
+  const cwdShort = shortenCwd(cwd);
   const modeColor = mode === 'YOLO' ? 'red' : mode === 'WELL-WELL' ? 'yellow' : mode ? 'green' : 'gray';
 
   return (

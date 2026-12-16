@@ -6,6 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
+import os from 'node:os';
 import React from 'react';
 import { PulseLine, EKG_FRAMES } from '../src/renderer/PulseLine.tsx';
 import { Shell } from '../src/renderer/Shell.tsx';
@@ -66,7 +67,7 @@ async function main() {
     const out = await renderToString(
       React.createElement(PulseLine, {
         model: 'xkiro/deepseek-v4',
-        cwd: '/data/data/com.termux/files/home/KIANNNN',
+        cwd: `${os.homedir()}/KIANNNN`,
         mode: 'YOLO',
       }),
       { waitMs: 60 }
