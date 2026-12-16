@@ -14,7 +14,7 @@ check('language detection uses workspace', detectProjectLanguages()[0]?.language
 const env = await preflightEnvironment({ paths: { read: ['package.json'] } });
 check('environment preflight uses workspace', env.status === 'ready');
 const result = await runToolchain('javascript', 'process.stdout.write(process.cwd())');
-check('toolchain uses workspace', result.ok && result.stdout === root);
+check('toolchain uses workspace', result.ok && fs.realpathSync(result.stdout.trim()) === fs.realpathSync(root));
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`=== HASIL WORKSPACE-DEFAULTS: ${pass} pass, ${fail} fail ===`);
 if (fail) process.exit(1);

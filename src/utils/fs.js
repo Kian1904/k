@@ -52,7 +52,12 @@ export function isSafePath(target) {
 
   try {
     const real = fs.realpathSync(resolved);
-    if (!real.startsWith(ALLOW_ROOT + path.sep) && real !== ALLOW_ROOT) {
+    // M72 (WS-3): realpath ALLOW_ROOT juga. macOS: /var dan /tmp itu symlink
+    // ke /private/var, /private/tmp — realpath(file) kasih path resolved,
+    // sementara ALLOW_ROOT masih path unresolved → startsWith gagal → semua
+    // file di workspace ditolak. Bandingkan realpath vs realpath.
+    const realRoot = safeRealpath(ALLOW_ROOT);
+    if (!real.startsWith(realRoot + path.sep) && real !== realRoot) {
       return false;
     }
   } catch {
@@ -60,6 +65,15 @@ export function isSafePath(target) {
   }
 
   return true;
+}
+
+/** realpath yang aman: kalau path ga ada, balikin apa adanya. */
+function safeRealpath(p) {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return p;
+  }
 }
 
 /**
