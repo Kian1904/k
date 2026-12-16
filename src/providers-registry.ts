@@ -6,6 +6,7 @@ import path from 'path';
 import os from 'os';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
+import { readRoutingConfig } from './config-store.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = path.join(__dirname, '..'); // root repo (src/../ = root)
@@ -58,6 +59,7 @@ export function loadProviders(): ProviderConfig[] {
   if (!fs.existsSync(SETTINGS_PATH)) {
     const seeded = DEFAULT_PROVIDERS.map(p => ({ ...p }));
     applyEnvOverrides(seeded);
+    applyConfigModelOverrides(seeded);
     return seeded;
   }
 
@@ -71,6 +73,7 @@ export function loadProviders(): ProviderConfig[] {
     // whatever is stored in settings.json. This makes .env the source of
     // truth for API keys.
     applyEnvOverrides(parsed as ProviderConfig[]);
+    applyConfigModelOverrides(parsed as ProviderConfig[]);
     return parsed as ProviderConfig[];
   } catch {
     return DEFAULT_PROVIDERS;
@@ -106,6 +109,19 @@ function applyEnvOverrides(providers: ProviderConfig[]): void {
     if (envModel) {
       p.model = envModel;
     }
+  }
+}
+
+function applyConfigModelOverrides(providers: ProviderConfig[]): void {
+  try {
+    const models = readRoutingConfig()?.models;
+    if (!models) return;
+    for (const p of providers) {
+      const model = models[p.name];
+      if (typeof model === 'string' && model.trim()) p.model = model;
+    }
+  } catch {
+    // config optional; .env/default model remains usable
   }
 }
 

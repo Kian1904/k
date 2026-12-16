@@ -2,6 +2,7 @@
 
 import { loadProviders, type ProviderConfig } from './providers-registry.ts';
 import { createProviderHealth } from './provider-health.ts';
+import { readRoutingConfig } from './config-store.ts';
 
 // M39: circuit breaker per provider. 429/rate-limit = cooldown, jangan dipanggil
 // berulang-ulang sampai semua provider ikut tenggelam.
@@ -291,6 +292,32 @@ export async function askWithFallback(
 
   if (order.length === 0) {
     throw new Error('Tidak ada provider aktif di settings.json. Gunakan /auth untuk menambahkan.');
+  }
+
+  // M70 — routing dari config.yaml (prioritas: config.yaml > .env MODEL_PRIMARY > /model runtime).
+  // config.yaml: { routing: { primary, cascade: [...] } } — provider yang tidak dikenal di-skip + warning.
+  const cfg = readRoutingConfig();
+  if (cfg?.cascade && cfg.cascade.length > 0) {
+    const known = new Map(order.map(p => [p.key, p]));
+    const ordered: DynamicProvider[] = [];
+    for (const key of cfg.cascade) {
+      const p = known.get(key);
+      if (p) {
+        ordered.push(p);
+        known.delete(key);
+      } else {
+        console.warn(`[config.yaml] provider "${key}" di cascade tidak dikenal / tidak punya API key — skip.`);
+      }
+    }
+    // sisanya (aktif tapi tidak disebut di cascade) ditempel di belakang
+    for (const p of known.values()) ordered.push(p);
+    if (ordered.length > 0) order = ordered;
+  }
+  if (!cfg?.cascade && !cfg?.primary && process.env.MODEL_PRIMARY) {
+    setModelPrimary(process.env.MODEL_PRIMARY); // .env legacy path — sekali set, runtime override
+  }
+  if (cfg?.primary && !_primaryKey) {
+    setModelPrimary(cfg.primary);
   }
 
   if (_primaryKey) {

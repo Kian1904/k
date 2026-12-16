@@ -33,5 +33,14 @@ export async function handleModel(arg?: string): Promise<void> {
   }
 
   setModelPrimary(chosen.key);
+  // M70: persist ke config.yaml biar pilihan kebawa antar sesi (bukan cuma runtime).
+  try {
+    const { writeRoutingConfig } = await import('../config-store.ts');
+    writeRoutingConfig({ primary: chosen.key });
+    print('model', `Tersimpan permanen di config.yaml (primary: ${chosen.key})`);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    print('warn', `Gagal simpan ke config.yaml (${message}) — primary cuma runtime.`);
+  }
   print('model', `Primary provider diset ke: ${chosen.label}`);
 }
