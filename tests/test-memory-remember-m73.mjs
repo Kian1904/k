@@ -94,6 +94,57 @@ async function main() {
     }
   });
 
+  await test('regresi: nilai lama TIDAK ditimpa (sejarah utuh)', async () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kian-mem-hist-'));
+    const prevHome = process.env.HOME;
+    process.env.HOME = base;
+    try {
+      executeRemember('model_pilihan', 'pakai deepseek', 'ctx', { saveDecision: () => {} });
+      executeRemember('model_pilihan', 'pakai qwen3', 'ctx', { saveDecision: () => {} });
+      const db = openMemoryDb(path.join(base, '.kian_data', 'memory.db'));
+      const rows = db
+        .prepare("SELECT content FROM memory_notes WHERE title = 'model_pilihan'")
+        .all();
+      const contents = rows.map((r) => String(r.content)).sort();
+      assert.deepEqual(
+        contents,
+        ['pakai deepseek', 'pakai qwen3'],
+        'nilai lama harus tetep ada (history), ga ditimpa'
+      );
+      closeMemoryDb();
+    } finally {
+      if (prevHome === undefined) delete process.env.HOME;
+      else process.env.HOME = prevHome;
+      try { fs.rmSync(base, { recursive: true, force: true }); } catch { /* ignore */ }
+    }
+  });
+
+  await test('regresi: evolve terdeteksi konflik key sama → updates + superseded', async () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kian-mem-conf-'));
+    const prevHome = process.env.HOME;
+    process.env.HOME = base;
+    try {
+      executeRemember('deploy_tag', 'deploy pakai tag v1', 'ctx', { saveDecision: () => {} });
+      executeRemember('deploy_tag', 'deploy pakai tag v2', 'ctx', { saveDecision: () => {} });
+      const g = await import('../src/core/memory-graph.ts');
+      const e = await import('../src/core/memory-evolve.ts');
+      const db = openMemoryDb(path.join(base, '.kian_data', 'memory.db'));
+      const notes = g.notesDir(path.join(base, '.kian_data'));
+      const r = await e.evolvePass(db, notes);
+      assert.ok(r.superseded >= 1, `konflik ga kedeteksi (superseded=${r.superseded})`);
+      const old = db
+        .prepare("SELECT is_latest, superseded_by FROM memory_notes WHERE content = 'deploy pakai tag v1'")
+        .get();
+      assert.equal(Number(old?.is_latest), 0, 'note lama harus superseded');
+      assert.ok(old?.superseded_by, 'superseded_by harus diisi');
+      closeMemoryDb();
+    } finally {
+      if (prevHome === undefined) delete process.env.HOME;
+      else process.env.HOME = prevHome;
+      try { fs.rmSync(base, { recursive: true, force: true }); } catch { /* ignore */ }
+    }
+  });
+
   await test('/memory: command export + subcommand terdaftar', async () => {
     const { handleMemory } = await import('../src/commands/memory.ts');
     assert.equal(typeof handleMemory, 'function');

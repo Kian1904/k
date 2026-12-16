@@ -31,6 +31,8 @@ export type LinkType = 'updates' | 'extends' | 'derives' | 'relates';
 
 export interface MemoryNote {
   id: string;
+  /** Urutan insert (rowid) — dipakai break tie saat created_at sama-ms. */
+  seq?: number;
   path: string;
   title: string;
   type: NoteType;
@@ -235,6 +237,7 @@ export function getNote(db: DatabaseSync, id: string): MemoryNote | null {
 function rowToNote(row: Record<string, unknown>): MemoryNote {
   return {
     id: String(row.id),
+    seq: Number(row.rowid ?? 0),
     path: String(row.path),
     title: String(row.title),
     type: (row.type as NoteType) ?? 'fact',

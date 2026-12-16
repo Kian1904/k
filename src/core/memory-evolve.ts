@@ -108,25 +108,46 @@ export async function evolvePass(
   }
 
   const doneIds: number[] = [];
-  for (const item of queue) {
-    const payload = (item.payload ?? {}) as { id?: string };
-    if (!payload.id) {
-      doneIds.push(item.id);
-      continue;
-    }
-    const note = getNote(db, payload.id);
-    if (!note) {
-      doneIds.push(item.id);
-      continue;
-    }
 
-    const candidates = findCandidates(db, note, opts.candidateLimit ?? 8);
+  // M73: proses DARI YANG TERBARU. Urutan lama-ke-baru bikin note LAMA yang
+  // nge-supersede note BARU (konflik terbalik) — karena "note baru ganti
+  // yang lama" cuma benar kalau yang diproses duluan = yang lebih baru.
+  const items = queue
+    .map((item) => {
+      const payload = (item.payload ?? {}) as { id?: string };
+      const note = payload.id ? getNote(db, payload.id) : null;
+      return { item, note };
+    })
+    .filter((x) => x.note !== null)
+    // created_at bisa sama (ms resolution!) → tie-break pakai seq (rowid).
+    .sort((a, b) => {
+      const ca = a.note!.created_at;
+      const cb = b.note!.created_at;
+      if (ca !== cb) return ca < cb ? 1 : -1; // DESC (terbaru dulu)
+      return (b.note!.seq ?? 0) - (a.note!.seq ?? 0);
+    });
+
+  for (const { item, note } of items) {
+    if (!note) continue;
+    // Re-check dari DB (bukan dari cache di awal loop): note lain mungkin
+    // barusan di-supersede pas diproses sebelumnya. Kalau tetap proses,
+    // dua note bisa saling supersede (A supersede B DAN B supersede A).
+    const fresh = getNote(db, note.id);
+    if (!fresh) {
+      doneIds.push(item.id);
+      continue;
+    }
+    if (!fresh.is_latest) {
+      doneIds.push(item.id);
+      continue;
+    }
+    const candidates = findCandidates(db, fresh, opts.candidateLimit ?? 8);
     let links: Array<{ toId: string; type: LinkType; strength?: number }> = [];
     let supersedes: string[] = [];
 
     if (opts.analyze) {
       try {
-        const r = await opts.analyze(note, candidates);
+        const r = await opts.analyze(fresh, candidates);
         links = r.links ?? [];
         supersedes = r.supersedes ?? [];
       } catch {
@@ -134,8 +155,8 @@ export async function evolvePass(
       }
     }
 
-    if (links.length === 0) links = heuristicLinks(note, candidates);
-    if (supersedes.length === 0) supersedes = detectConflicts(note, candidates);
+    if (links.length === 0) links = heuristicLinks(fresh, candidates);
+    if (supersedes.length === 0) supersedes = detectConflicts(fresh, candidates);
 
     for (const l of links) {
       if (l.toId === note.id) continue;
@@ -208,16 +229,20 @@ function heuristicLinks(
 
 /**
  * Deteksi konflik tanpa LLM: dua note dengan key/keyword sama tapi isi
- * berbeda → note baru dianggap update. Konservatif: butuh keyword overlap
- * >= 2 dan isi beda.
+ * berbeda → note baru dianggap update. Konservatif tapi TEPAT:
+ * butuh (keyword overlap >= 1 ATAU title sama) DAN isi beda.
+ *
+ * M73: sebelumnya butuh overlap >= 2 → kasus nyata "key sama, value
+ * berubah" (mis. deploy_tag v1 → v2) cuma punya 1 keyword, jadi konflik
+ * ga pernah kedeteksi. Title sama = sinyal key sama yang kuat.
  */
 function detectConflicts(note: MemoryNote, candidates: MemoryNote[]): string[] {
   const out: string[] = [];
   for (const c of candidates) {
     const shared = c.keywords.filter((k) => note.keywords.includes(k)).length;
-    if (shared >= 2 && c.content.trim() !== note.content.trim()) {
-      out.push(c.id);
-    }
+    const sameTitle = c.title.trim().toLowerCase() === note.title.trim().toLowerCase();
+    const different = c.content.trim() !== note.content.trim();
+    if (different && (shared >= 1 || sameTitle)) out.push(c.id);
   }
   return out;
 }
