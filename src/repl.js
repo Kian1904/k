@@ -63,6 +63,7 @@ async function startREPL() {
         busy: false,
         status: '',
         cwd: process.cwd(),
+        evolveQueue: 0,
       },
       (value) => {
         // Input dari shell → antre buat loop utama
@@ -736,8 +737,45 @@ async function startREPL() {
       } finally {
         if (shell) shell.api.setBusy(false);
         updateCtxIndicator(threadId);
+        // M73 (WS-1): evolve pass jalan saat agent idle — memory "grow" tanpa
+        // perlu perintah manual. Best-effort: kalau gagal, task tetep sukses.
+        await runEvolveIfIdle();
       }
     }
+  }
+}
+
+/**
+ * M73 (WS-1) — evolve pass saat idle. Proses antrian memory: link note baru
+ * ke note lama, resolve kontradiksi (updates), decay episode basi.
+ * Kalau antrian kosong, cukup decay ringan. Semua best-effort.
+ */
+async function runEvolveIfIdle() {
+  try {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const os = await import('node:os');
+    const home = process.env.HOME || os.homedir();
+    const dir = path.join(home, '.kian_data');
+    const dbPath = path.join(dir, 'memory.db');
+    if (!fs.existsSync(dbPath)) return;
+    const { openMemoryDb, notesDir, queueSize } = await import('./core/memory-graph.ts');
+    const { evolvePass } = await import('./core/memory-evolve.ts');
+    const db = openMemoryDb(dbPath);
+    const pending = queueSize(db);
+    if (pending === 0) {
+      // tetap decay episode basi walau antrian kosong
+      await evolvePass(db, notesDir(dir));
+      return;
+    }
+    const r = await evolvePass(db, notesDir(dir));
+    if (shell && (r.linked > 0 || r.superseded > 0)) {
+      shell.api.setState({ evolveQueue: queueSize(db) });
+      print('info', `Evolve: ${r.linked} link, ${r.superseded} superseded, ${r.decayed} meluruh.`);
+    }
+    if (shell) shell.api.setState({ evolveQueue: queueSize(db) });
+  } catch {
+    // best-effort
   }
 }
 
