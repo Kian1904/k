@@ -32,8 +32,20 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   Supermemory (relasi bertipe updates/extends/derives, lifecycle per
   tipe memory, dreaming = evolution batch deferred).
 - Evolve istilah resmi (pilihan user, bukan "dream"/"reflect").
-- Arsitektur: `.md` per note (human-readable, Obsidian-style) + SQLite
+- Arsitektur (FINAL): **Cloud evolve, local sync** — device kecil =
+  sink + re-index saja (FTS5 lokal, murah), evolution engine (LLM call,
+  link formation, decay) jalan di cloud machine `kian-build`. Alur:
+  task selesai → note mentah ke cloud → evolve pass di cloud → hasil
+  (.md + index) sync balik → device re-index lokal.
+- Storage: `.md` per note (human-readable, Obsidian-style) + SQLite
   sebagai indeks (`notes`, `links(from,to,type,strength,created)`, FTS5).
+- Path memory vault (FINAL): `~/storage/shared/hermes/kian-memory/` —
+  subfolder vault Obsidian user (configurable). Note memory tampil di
+  Obsidian, bisa dibaca/diedit/manual-linked oleh user; agent re-index
+  dan menghormati edit manual.
+- Secret-handling (FINAL): auto-redact sebelum note ke vault. Note yang
+  berisi secret (key/credential/task-sensitive) disimpan ke data store
+  lokal `~/.kian_data/`, TIDAK PERNAH ke shared vault.
 - Relasi bertipe + `is_latest` flag (kontradiksi: yang baru menang untuk
   "true now", sejarah utuh). Tipe memory: fact / preference / episode
   (episode decay, preference strengthen).
