@@ -82,3 +82,9 @@ export async function captureText(
   r.unmount();
   return r.text;
 }
+
+/**
+ * Sinkron wrapper buat test — dijalankan lewat async test runner,
+ * tapi test bisa manggil ini dengan await. (nama singkat, alias captureText)
+ */
+export const renderToString = captureText;
