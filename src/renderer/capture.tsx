@@ -76,7 +76,7 @@ export async function captureRender(
  */
 export async function captureText(
   node: React.ReactElement,
-  opts: { width?: number; height?: number; waitMs?: number } = {},
+  opts: { width?: number; height?: number; waitMs?: number; inkOptions?: Record<string, unknown> } = {},
 ): Promise<string> {
   const r = await captureRender(node, opts);
   r.unmount();

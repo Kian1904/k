@@ -9,10 +9,14 @@
  * boundary: TUI = daun, core = akar.
  */
 import React, { useState, useEffect, useRef } from 'react';
-import { Box, Text, useInput, useApp, render as inkRender } from 'ink';
+import { Box, Text, useInput, useApp, render as inkRender, useStdout } from 'ink';
 import { Trace, type TraceStep } from './Trace.tsx';
 import { StatusBar } from './StatusBar.tsx';
 import { Spinner } from './Spinner.tsx';
+import { Sidebar, type SidebarState } from './Sidebar.tsx';
+
+/** Ambang desktop: sidebar muncul mulai lebar ini. */
+export const DESKTOP_MIN_WIDTH = 100;
 
 export interface ShellLine {
   id: number;
@@ -36,6 +40,8 @@ export interface ShellState {
   costUsd?: number;
   /** Streaming assistant text (sedang mengalir, belum final). */
   streaming?: string | null;
+  /** M68 tahap-3 — data sidebar desktop (opsional; kosong = sidebar skip seksi). */
+  sidebar?: SidebarState;
 }
 
 export interface ShellApi {
@@ -188,19 +194,14 @@ export function Shell({
     }
   });
 
+  const { stdout } = useStdout();
+  const termWidth = stdout?.columns ?? 80;
+  const isDesktop = termWidth >= DESKTOP_MIN_WIDTH;
+  const sidebarWidth = 28;
+
   const visible = state.lines.slice(-MAX_LINES);
-
-  return (
-    <Box flexDirection="column">
-      {/* Header — ringkas, biar gak wrap di terminal sempit */}
-      <Box borderStyle="round" borderColor="cyan" paddingX={1}>
-        <Text bold color="cyan">KIANNNNN</Text>
-        <Text color="gray"> · </Text>
-        <Text color="yellow">{state.model}</Text>
-        <Text color="gray"> · #{state.thread} · </Text>
-        <Text color="green">{state.mode}</Text>
-      </Box>
-
+  const mainContent = (
+    <>
       {/* Output area */}
       <Box flexDirection="column" paddingX={1} minHeight={6}>
         {visible.length === 0 && !state.streaming && !(state.traceSteps && state.traceSteps.length > 0) ? (
@@ -241,7 +242,11 @@ export function Shell({
           </>
         )}
       </Box>
+    </>
+  );
 
+  const footer = (
+    <>
       {/* Status bar — v2 (M68) kalau ada data ctx/tally, fallback ke lama */}
       {state.ctxPercent !== undefined || state.toolTally !== undefined || state.evolveQueue !== undefined ? (
         <StatusBar
@@ -263,6 +268,37 @@ export function Shell({
           </Text>
         </Box>
       )}
+    </>
+  );
+
+  const sidebarData: SidebarState = {
+    ...(state.sidebar ?? {}),
+    model: state.sidebar?.model ?? state.model,
+    evolve: state.sidebar?.evolve ??
+      (state.evolveQueue !== undefined ? { queue: state.evolveQueue } : undefined),
+  };
+
+  return (
+    <Box flexDirection="column">
+      {/* Header — ringkas, biar gak wrap di terminal sempit */}
+      <Box borderStyle="round" borderColor="cyan" paddingX={1}>
+        <Text bold color="cyan">KIANNNNN</Text>
+        <Text color="gray"> · </Text>
+        <Text color="yellow">{state.model}</Text>
+        <Text color="gray"> · #{state.thread} · </Text>
+        <Text color="green">{state.mode}</Text>
+      </Box>
+
+      {isDesktop ? (
+        <Box>
+          <Box flexDirection="column" flexGrow={1}>{mainContent}</Box>
+          <Sidebar state={sidebarData} width={sidebarWidth} />
+        </Box>
+      ) : (
+        <Box flexDirection="column">{mainContent}</Box>
+      )}
+
+      {footer}
     </Box>
   );
 }
