@@ -10,6 +10,9 @@
  */
 import React, { useState, useEffect, useRef } from 'react';
 import { Box, Text, useInput, useApp, render as inkRender } from 'ink';
+import { Trace, type TraceStep } from './Trace.tsx';
+import { StatusBar } from './StatusBar.tsx';
+import { Spinner } from './Spinner.tsx';
 
 export interface ShellLine {
   id: number;
@@ -25,6 +28,14 @@ export interface ShellState {
   lines: ShellLine[];
   busy: boolean;
   status: string;
+  /** M68 (WS-2) — opsional: belum dipakai caller lama = fitur tidak muncul. */
+  traceSteps?: TraceStep[];
+  ctxPercent?: number;
+  evolveQueue?: number;
+  toolTally?: Record<string, number>;
+  costUsd?: number;
+  /** Streaming assistant text (sedang mengalir, belum final). */
+  streaming?: string | null;
 }
 
 export interface ShellApi {
@@ -33,6 +44,14 @@ export interface ShellApi {
   setBusy(busy: boolean): void;
   setStatus(status: string): void;
   clear(): void;
+  /** M68 — tambah step trace baru (ok undefined = running). */
+  pushTrace(step: Omit<TraceStep, 'id'>): void;
+  /** M68 — update step trace (biasanya: isi summary + ok saat selesai). */
+  updateTrace(id: number, patch: Partial<TraceStep>): void;
+  /** M68 — streaming assistant: append chunk ke buffer streaming. */
+  streamChunk(text: string): void;
+  /** M68 — finalisasi streaming buffer jadi line assistant biasa. */
+  endStream(): void;
   waitUntilExit(): Promise<void>;
 }
 
@@ -58,6 +77,8 @@ const KIND_PREFIX: Record<string, string> = {
 
 /** Potong baris lama biar output gak meledak (jaga RAM + render). */
 const MAX_LINES = 200;
+/** Potong trace steps (M68) — sama alasan dengan MAX_LINES. */
+const MAX_TRACE = 40;
 
 export function Shell({
   initialState,
@@ -75,6 +96,8 @@ export function Shell({
   const [cursor, setCursor] = useState(0);
   const { exit } = useApp();
   const nextId = useRef(1);
+  const traceId = useRef(1);
+  const streamBuf = useRef('');
 
   // Expose API ke caller (repl.js) — biar bisa push output dari luar.
   useEffect(() => {
@@ -96,6 +119,36 @@ export function Shell({
       },
       clear() {
         setState((s) => ({ ...s, lines: [] }));
+      },
+      pushTrace(step) {
+        setState((s) => {
+          const stepFull: TraceStep = { ...step, id: traceId.current++ };
+          const steps = [...(s.traceSteps ?? []), stepFull];
+          return { ...s, traceSteps: steps.slice(-MAX_TRACE) };
+        });
+      },
+      updateTrace(id, patch) {
+        setState((s) => {
+          const steps = (s.traceSteps ?? []).map((t) => (t.id === id ? { ...t, ...patch } : t));
+          return { ...s, traceSteps: steps };
+        });
+      },
+      streamChunk(text) {
+        streamBuf.current += text;
+        setState((s) => ({ ...s, streaming: streamBuf.current }));
+      },
+      endStream() {
+        const text = streamBuf.current;
+        streamBuf.current = '';
+        setState((s) => {
+          if (!text) return { ...s, streaming: null };
+          const lines = [...s.lines, { id: nextId.current++, kind: 'assistant' as const, text }];
+          return {
+            ...s,
+            streaming: null,
+            lines: lines.length > MAX_LINES ? lines.slice(-MAX_LINES) : lines,
+          };
+        });
       },
       waitUntilExit: () => Promise.resolve(),
     };
@@ -150,21 +203,36 @@ export function Shell({
 
       {/* Output area */}
       <Box flexDirection="column" paddingX={1} minHeight={6}>
-        {visible.length === 0 ? (
+        {visible.length === 0 && !state.streaming && !(state.traceSteps && state.traceSteps.length > 0) ? (
           <Text color="gray">(belum ada output — ketik instruksi, /help untuk command)</Text>
         ) : (
-          visible.map((line) => (
-            <Text key={line.id} color={KIND_COLOR[line.kind] || 'white'}>
-              {KIND_PREFIX[line.kind] || ''}{line.text}
-            </Text>
-          ))
+          <>
+            {visible.map((line) => (
+              <Text key={line.id} color={KIND_COLOR[line.kind] || 'white'}>
+                {KIND_PREFIX[line.kind] || ''}{line.text}
+              </Text>
+            ))}
+            {/* Streaming assistant (M68): teks mengalir + kursor berkedip-look */}
+            {state.streaming && (
+              <Text color="white">
+                {state.streaming}
+                <Text color="cyan">▌</Text>
+              </Text>
+            )}
+            {/* Trace steps (M68): tool call + hasil terkompres */}
+            {state.traceSteps && state.traceSteps.length > 0 && (
+              <Box flexDirection="column" marginTop={1}>
+                <Trace steps={state.traceSteps} />
+              </Box>
+            )}
+          </>
         )}
       </Box>
 
       {/* Input */}
       <Box borderStyle="round" borderColor={state.busy ? 'yellow' : 'gray'} paddingX={1}>
         {state.busy ? (
-          <Text color="yellow">⟳ {state.status || 'bekerja...'}</Text>
+          <Spinner active label={state.status || 'bekerja...'} color="yellow" />
         ) : (
           <>
             <Text color="cyan">{'> '}</Text>
@@ -174,14 +242,27 @@ export function Shell({
         )}
       </Box>
 
-      {/* Status bar */}
-      <Box paddingX={1}>
-        <Text color="gray">
-          {state.busy
-            ? `input dikunci${state.provider ? ' · ' + state.provider : ''}`
-            : `Enter kirim · Tab lengkapi · Ctrl+C keluar${state.provider ? ' · ' + state.provider : ''}`}
-        </Text>
-      </Box>
+      {/* Status bar — v2 (M68) kalau ada data ctx/tally, fallback ke lama */}
+      {state.ctxPercent !== undefined || state.toolTally !== undefined || state.evolveQueue !== undefined ? (
+        <StatusBar
+          state={{
+            model: state.model,
+            ctxPercent: state.ctxPercent,
+            mode: state.mode,
+            evolveQueue: state.evolveQueue,
+            costUsd: state.costUsd,
+            toolTally: state.toolTally,
+          }}
+        />
+      ) : (
+        <Box paddingX={1}>
+          <Text color="gray">
+            {state.busy
+              ? `input dikunci${state.provider ? ' · ' + state.provider : ''}`
+              : `Enter kirim · Tab lengkapi · Ctrl+C keluar${state.provider ? ' · ' + state.provider : ''}`}
+          </Text>
+        </Box>
+      )}
     </Box>
   );
 }
@@ -213,6 +294,10 @@ export function startShell(
     setBusy: (b) => apiRef.current ? apiRef.current.setBusy(b) : queue.push((a) => a.setBusy(b)),
     setStatus: (s) => apiRef.current ? apiRef.current.setStatus(s) : queue.push((a) => a.setStatus(s)),
     clear: () => apiRef.current ? apiRef.current.clear() : queue.push((a) => a.clear()),
+    pushTrace: (step) => apiRef.current ? apiRef.current.pushTrace(step) : queue.push((a) => a.pushTrace(step)),
+    updateTrace: (id, patch) => apiRef.current ? apiRef.current.updateTrace(id, patch) : queue.push((a) => a.updateTrace(id, patch)),
+    streamChunk: (text) => apiRef.current ? apiRef.current.streamChunk(text) : queue.push((a) => a.streamChunk(text)),
+    endStream: () => apiRef.current ? apiRef.current.endStream() : queue.push((a) => a.endStream()),
     waitUntilExit: () => Promise.resolve(),
   };
 

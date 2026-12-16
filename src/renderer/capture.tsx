@@ -40,7 +40,7 @@ export function stripAnsi(s: string): string {
  */
 export async function captureRender(
   node: React.ReactElement,
-  opts: { width?: number; height?: number; strip?: boolean; waitMs?: number } = {},
+  opts: { width?: number; height?: number; strip?: boolean; waitMs?: number; inkOptions?: Record<string, unknown> } = {},
 ): Promise<CaptureResult> {
   const { width = 80, height = 24, strip = true, waitMs = 50 } = opts;
 
@@ -56,7 +56,7 @@ export async function captureRender(
   (sink as any).rows = height;
   (sink as any).isTTY = true;
 
-  const instance = inkRender(node, { stdout: sink as any, patchConsole: false });
+  const instance = inkRender(node, { stdout: sink as any, patchConsole: false, ...opts.inkOptions });
 
   // Tunggu render + efek selesai.
   await new Promise((r) => setTimeout(r, waitMs));
