@@ -12,6 +12,10 @@ gha-creds-*.json
 
 #config json
 .settings.json
+# Config LOKAL user (isi sebenarnya: model, routing, vault path).
+# Yang ke-commit = config.template.yaml (tanpa data pribadi).
+config.yaml
+config.local.yaml
 
 # temp env hasil test (dibikin tiap run suite, jangan sampai ke-commit)
 .tmp-env-*/

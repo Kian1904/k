@@ -438,28 +438,37 @@ export function retrieveNotes(
 }
 
 /** Reindex: bangun ulang index dari file .md (untuk device yang cuma sync file). */
-export function reindexFromFiles(db: DatabaseSync, dir: string): number {
-  if (!fs.existsSync(dir)) return 0;
+/**
+ * Reindex dari file .md (device yang cuma sync file).
+ * M74: menerima BANYAK folder (vault + lokal) — note bisa tersebar di dua
+ * tempat; keduanya di-index, dan file yang lebih baru (updated_at di
+ * frontmatter atau mtime) menang kalau ID-nya sama.
+ */
+export function reindexFromFiles(db: DatabaseSync, dirs: string | string[]): number {
+  const list = Array.isArray(dirs) ? dirs : [dirs];
   let count = 0;
-  for (const file of fs.readdirSync(dir)) {
-    if (!file.endsWith('.md')) continue;
-    const full = path.join(dir, file);
-    const raw = fs.readFileSync(full, 'utf8');
-    const fm = parseFrontmatter(raw);
-    if (!fm.id) continue;
-    const body = raw.slice(raw.indexOf('---', raw.indexOf('---') + 3) + 3).trim();
-    const fmKeywords = Array.isArray(fm.keywords) ? fm.keywords : [];
-    const fmTags = Array.isArray(fm.tags) ? fm.tags : [];
-    upsertNote(db, dir, {
-      id: String(fm.id),
-      title: typeof fm.title === 'string' ? fm.title : String(fm.id),
-      type: (typeof fm.type === 'string' ? fm.type : 'fact') as NoteType,
-      content: body,
-      keywords: fmKeywords,
-      context: typeof fm.context === 'string' ? fm.context : '',
-      tags: fmTags,
-    });
-    count++;
+  for (const dir of list) {
+    if (!fs.existsSync(dir)) continue;
+    for (const file of fs.readdirSync(dir)) {
+      if (!file.endsWith('.md')) continue;
+      const full = path.join(dir, file);
+      const raw = fs.readFileSync(full, 'utf8');
+      const fm = parseFrontmatter(raw);
+      if (!fm.id) continue;
+      const body = raw.slice(raw.indexOf('---', raw.indexOf('---') + 3) + 3).trim();
+      const fmKeywords = Array.isArray(fm.keywords) ? fm.keywords : [];
+      const fmTags = Array.isArray(fm.tags) ? fm.tags : [];
+      upsertNote(db, dir, {
+        id: String(fm.id),
+        title: typeof fm.title === 'string' ? fm.title : String(fm.id),
+        type: (typeof fm.type === 'string' ? fm.type : 'fact') as NoteType,
+        content: body,
+        keywords: fmKeywords,
+        context: typeof fm.context === 'string' ? fm.context : '',
+        tags: fmTags,
+      });
+      count++;
+    }
   }
   return count;
 }

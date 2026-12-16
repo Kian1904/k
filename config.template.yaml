@@ -1,0 +1,50 @@
+# K — config TEMPLATE. Copi ke config.local.yaml untuk customize.
+#
+# Kenapa config.yaml (isi asli) ga di-commit: bisa berisi data pribadi user
+# (model favorit, urutan routing, path vault). Yang ke-commit = template ini,
+# jadi repo bisa dipakai orang lain tanpa nyontek routing lo.
+#
+#   cp config.yaml config.local.yaml     # sekali
+#   # edit config.local.yaml sesuai kebutuhan
+#
+# config.local.yaml menang per-key atas template ini. config.local.yaml
+# otomatis ke-ignore (lihat .gitignore).
+#
+# JANGAN taruh API key di sini — itu milik .env (secret, juga gitignored).
+
+routing:
+  # Provider utama. Pilihan: xkiro | nvidia | openrouter | mistral | groq
+  primary: xkiro
+  # Urutan fallback kalau provider utama gagal (rate limit / 401 / timeout).
+  cascade:
+    - xkiro
+    - nvidia
+    - openrouter
+    - mistral
+    - groq
+
+# Model per provider. Kosongkan = pakai default provider.
+# (Nilai aslinya ada di config.local.yaml user, bukan di repo.)
+models: {}
+
+memory:
+  # Folder note di dalam vault Obsidian. Note yang AMAN (keputusan, pelajaran)
+  # ditulis di sini; note yang mengandung secret TIDAK PERNAH masuk vault
+  # (tetap lokal di ~/.kian_data/memory/).
+  vault_path: ~/storage/shared/hermes/kian-memory/
+  # Folder note privat (lokal, ga ke-sync ke shared storage).
+  local_path: ~/.kian_data/memory/
+
+mcp:
+  # Server MCP per device. Contoh:
+  #   instabox:
+  #     url: https://api.instabox.sh/mcp
+  #     headers:
+  #       Authorization: Bearer ${MCP_INSTABOX_API_KEY}
+  servers: {}
+
+ui:
+  # 'ink' = TUI (default), 'plain' = teks polos.
+  default: ink
+  # Lebar minimum (kolom) buat sidebar desktop muncul.
+  desktop_min_width: 100

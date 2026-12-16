@@ -26,7 +26,17 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+// Prioritas file config (M74 — config.yaml ga lagi di-commit karena bisa
+// berisi data pribadi user: model, routing, vault path):
+//   1. config.local.yaml  → config LOKAL user (gitignored, isi sebenarnya)
+//   2. config.yaml        → template/repo (default, ke-commit)
+// Kalau keduanya ada, local menang per-key.
+const CONFIG_LOCAL_PATH = path.join(__dirname, '..', 'config.local.yaml');
 const CONFIG_PATH = path.join(__dirname, '..', 'config.yaml');
+const CONFIG_TEMPLATE_PATH = path.join(__dirname, '..', 'config.template.yaml');
+// Urutan merge: template (default) → config.yaml → config.local.yaml.
+// Yang belakangan MENANG per-key.
+const CONFIG_PATHS = [CONFIG_TEMPLATE_PATH, CONFIG_PATH, CONFIG_LOCAL_PATH];
 
 type YamlValue = string | number | boolean | YamlValue[] | { [k: string]: YamlValue };
 
@@ -162,24 +172,37 @@ export interface RoutingConfig {
 }
 
 /** Baca config.yaml dari root repo. File tidak ada → null (caller pakai default). */
-export function readRoutingConfig(configPath = CONFIG_PATH): RoutingConfig | null {
-  if (!fs.existsSync(configPath)) return null;
-  const parsed = parseMiniYaml(fs.readFileSync(configPath, 'utf8'));
-  const routing = parsed.routing as Record<string, YamlValue> | undefined;
-  const models = parsed.models as Record<string, string> | undefined;
+export function readRoutingConfig(configPath?: string): RoutingConfig | null {
+  const paths = configPath ? [configPath] : CONFIG_PATHS;
+  let merged: Record<string, YamlValue> = {};
+  let found = false;
+  for (const p of paths) {
+    if (!fs.existsSync(p)) continue;
+    try {
+      // File yang diproses LEBIH LATE menimpa (spread di belakang) —
+      // jadi urutan CONFIG_PATHS = prioritas rendah → tinggi.
+      merged = { ...merged, ...parseMiniYaml(fs.readFileSync(p, 'utf8')) };
+      found = true;
+    } catch { /* skip file rusak */ }
+  }
+  if (!found) return null;
+  const routing = merged.routing as Record<string, YamlValue> | undefined;
+  const models = merged.models as Record<string, string> | undefined;
   return {
     primary: typeof routing?.primary === 'string' ? routing.primary : undefined,
     cascade: Array.isArray(routing?.cascade) ? (routing.cascade as string[]) : undefined,
     models: models && typeof models === 'object' ? models : undefined,
-    raw: parsed,
+    raw: merged,
   };
 }
 
 /** Tulis/patch config.yaml. Merge ke file yang ada (atau buat baru). */
-export function writeRoutingConfig(patch: { primary?: string; cascade?: string[]; models?: Record<string, string> }, configPath = CONFIG_PATH): void {
+export function writeRoutingConfig(patch: { primary?: string; cascade?: string[]; models?: Record<string, string> }, configPath = CONFIG_LOCAL_PATH): void {
   let current: Record<string, YamlValue> = {};
   if (fs.existsSync(configPath)) {
-    current = parseMiniYaml(fs.readFileSync(configPath, 'utf8'));
+    try {
+      current = parseMiniYaml(fs.readFileSync(configPath, 'utf8'));
+    } catch { /* file rusak → mulai baru */ }
   }
   const routing = (current.routing as Record<string, YamlValue> | undefined) ?? {};
   if (patch.primary !== undefined) routing.primary = patch.primary;

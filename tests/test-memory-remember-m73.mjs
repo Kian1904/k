@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { executeRemember } from '../src/core/execution/memory.ts';
 import { openMemoryDb, closeMemoryDb, getNote, queueSize } from '../src/core/memory-graph.ts';
 
@@ -148,10 +149,10 @@ async function main() {
   await test('/memory: command export + subcommand terdaftar', async () => {
     const { handleMemory } = await import('../src/commands/memory.ts');
     assert.equal(typeof handleMemory, 'function');
-    const src = fs.readFileSync(
-      path.join(path.dirname(new URL(import.meta.url).pathname), '../src/commands/memory.ts'),
-      'utf8'
-    );
+    // M74 (WS-3): fileURLToPath — URL.pathname di Windows = "/D:/a/k/k/..."
+    // lalu di-join lagi → "D:\D:\a\k\k\..." (dobel drive letter).
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const src = fs.readFileSync(path.join(here, '../src/commands/memory.ts'), 'utf8');
     for (const sub of ['status', 'list', 'show', 'evolve', 'sync']) {
       assert.ok(src.includes(`'${sub}'`), `subcommand ${sub} ga ada`);
     }

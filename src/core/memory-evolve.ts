@@ -23,6 +23,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { resolveNoteTarget } from './memory-paths.ts';
 import {
   enqueueEvolve,
   getLinks,
@@ -70,13 +71,19 @@ export interface EvolveResult {
 
 /**
  * Tulis note refleksi (dari task selesai) — file .md + index + antrian.
+ *
+ * M74: `dir` = folder LOKAL (index db selalu lokal). Note file-nya ditulis
+ * ke VAULT kalau kontennya aman (ga ada secret) dan vault dikonfigurasi;
+ * kalau ada secret → file tetap lokal, ga pernah masuk shared storage.
  */
 export function reflect(
   db: DatabaseSync,
   dir: string,
   input: ReflectionInput,
 ): MemoryNote {
-  const note = upsertNote(db, dir, {
+  const target = resolveNoteTarget(input.content);
+  const fileDir = target.target === 'vault' ? target.dir : dir;
+  const note = upsertNote(db, fileDir, {
     id: input.id,
     title: input.title,
     type: input.type ?? 'fact',

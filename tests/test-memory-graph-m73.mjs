@@ -44,11 +44,14 @@ function tmpSetup() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kian-mem-'));
   const dir = path.join(base, 'memory');
   const db = openMemoryDb(path.join(base, 'mem.db'));
+  // M74: arahkan vault ke temp — kalau tidak, test nulis ke vault user asli!
+  process.env.K_MEMORY_VAULT = path.join(base, 'vault');
   return { base, dir, db };
 }
 
 function cleanup(base) {
   closeMemoryDb();
+  delete process.env.K_MEMORY_VAULT;
   try { fs.rmSync(base, { recursive: true, force: true }); } catch { /* ignore */ }
 }
 
@@ -190,7 +193,9 @@ async function main() {
       keywords: ['sqlite', 'keputusan'],
       task_id: 'task-1',
     });
-    assert.ok(fs.existsSync(path.join(dir, 'refl1.md')));
+    // M74: note aman → file .md ditulis ke VAULT (bukan folder lokal).
+    const vault = path.join(base, 'vault');
+    assert.ok(fs.existsSync(path.join(vault, 'refl1.md')), 'note harus di vault');
     assert.equal(queueSize(db), 1);
     cleanup(base);
   });

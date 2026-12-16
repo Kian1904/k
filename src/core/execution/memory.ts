@@ -8,8 +8,9 @@
 // Jadi keputusan agent bukan cuma baris DB: dia jadi note .md yang bisa
 // dibaca user di Obsidian, dan nantik di-link ke note lain + di-evolve.
 import { saveDecision } from '../../db.ts';
-import { openMemoryDb, notesDir } from '../memory-graph.ts';
+import { openMemoryDb } from '../memory-graph.ts';
 import { reflect } from '../memory-evolve.ts';
+import { ensureDir, localDataDir, localNotesDir } from '../memory-paths.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,12 +26,6 @@ export interface RememberResult {
   value: string;
 }
 
-/** Folder data (tempat note .md + db memory graph). */
-function dataDir(): string {
-  const home = process.env.HOME || os.homedir();
-  return path.join(home, '.kian_data');
-}
-
 /**
  * Tulis keputusan ke memory graph. Best-effort: kalau graph gagal (mis.
  * db belum ada), remember tetap sukses — jangan gagalkan task cuma karena
@@ -38,11 +33,11 @@ function dataDir(): string {
  */
 function writeToGraph(key: string, value: string, context: string | undefined): void {
   try {
-    const dir = dataDir();
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const dir = localDataDir();
+    ensureDir(dir);
     const db = openMemoryDb(path.join(dir, 'memory.db'));
-    const notes = notesDir(dir);
-    if (!fs.existsSync(notes)) fs.mkdirSync(notes, { recursive: true });
+    const notes = localNotesDir();
+    ensureDir(notes);
 
     // ID note = slug key + hash value: keputusan berbeda punya note terpisah,
     // keputusan yang identik guyubin ke note yang sama.

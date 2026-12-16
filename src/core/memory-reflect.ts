@@ -15,8 +15,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { openMemoryDb, notesDir } from './memory-graph.ts';
+import { openMemoryDb } from './memory-graph.ts';
 import { reflect } from './memory-evolve.ts';
+import { ensureDir, localDataDir, localNotesDir } from './memory-paths.ts';
 
 export interface ReflectInput {
   instruction: string;
@@ -26,23 +27,17 @@ export interface ReflectInput {
   task_id?: string | null;
 }
 
-/** Folder data. */
-function dataDir(): string {
-  const home = process.env.HOME || os.homedir();
-  return path.join(home, '.kian_data');
-}
-
 /**
  * Tulis note episode untuk task yang selesai. Best-effort: error apa pun
  * TIDAK boleh menggagalkan task (memory itu sidecar).
  */
 export function autoReflect(input: ReflectInput): void {
   try {
-    const dir = dataDir();
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const dir = localDataDir();
+    ensureDir(dir);
     const db = openMemoryDb(path.join(dir, 'memory.db'));
-    const notes = notesDir(dir);
-    if (!fs.existsSync(notes)) fs.mkdirSync(notes, { recursive: true });
+    const notes = localNotesDir();
+    ensureDir(notes);
 
     const steps = (input.steps ?? []).slice(0, 12);
     const stepLines = steps.map(
