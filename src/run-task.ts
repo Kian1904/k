@@ -797,6 +797,64 @@ export async function runTask(
       continue;
     }
 
+    // --- PYTHON / NODE (M71, WS-4 T1) ---
+    // Kode agent dijalankan lewat stdin (`python3 -`), stdout = hasil step.
+    // Approval: SAMA kayak bash — kode bisa mkdir/rm/network, jadi wajib
+    // lewat askApproval di mode SAFE. YOLO tetap auto-approve (memang gitu).
+    if (step.action === 'python' || step.action === 'node') {
+      const lang = step.action === 'python' ? 'python' : 'node';
+      const source = step.code ?? '';
+      actionIndicator(step.action, lang);
+      print('bash', `--- ${lang} ---`);
+
+      const codeApproval = await askApproval(step.action, { forceAsk: false });
+      if (!codeApproval.approved) {
+        if (threadId) {
+          logStep({ threadId, role: 'assistant', content: `Code denied (${lang})`, actionType: step.action, detail: { lang, providerUsed: fallbackState.lastProvider }, reasoning: step.reasoning, approved: false });
+        } else {
+          logStep({ task: instruction, actionType: step.action, detail: { lang, providerUsed: fallbackState.lastProvider }, reasoning: step.reasoning, approved: false });
+        }
+        print('rejected', 'Eksekusi kode dibatalkan, task dihentikan.');
+        return 'Eksekusi kode dibatalkan, task dihentikan.';
+      }
+      if (codeApproval.condition) {
+        pushHistory({ action: 'user_condition', condition: codeApproval.condition });
+      }
+
+      const { executeCode } = await import('./core/execution/code.ts');
+      const codeResult = await executeCode(lang, source);
+      print(codeResult.ok ? 'verify_ok' : 'error',
+        codeResult.ok
+          ? `kode ${lang} sukses`
+          : codeResult.missingRuntime
+            ? `runtime ${lang} tidak ada di device ini`
+            : `kode ${lang} gagal (exit ${codeResult.code})`);
+      if (codeResult.stdout) print('exit_code', codeResult.stdout);
+      if (codeResult.stderr) print('stderr', codeResult.stderr);
+
+      if (threadId) {
+        logStep({ threadId, role: 'assistant', content: `${lang} result: ${codeResult.stdout || codeResult.stderr}`.slice(0, 2000), actionType: step.action, detail: { lang, providerUsed: fallbackState.lastProvider, ...codeResult }, reasoning: step.reasoning, approved: true });
+      } else {
+        logStep({ task: instruction, actionType: step.action, detail: { lang, providerUsed: fallbackState.lastProvider, ...codeResult }, reasoning: step.reasoning, approved: true });
+      }
+      pushHistory({
+        action: step.action,
+        command: source,
+        approved: true,
+        result: { code: codeResult.code, ok: codeResult.ok, stdout: codeResult.stdout, stderr: codeResult.stderr },
+        verified: codeResult.ok,
+        error: codeResult.ok ? undefined : codeResult.stderr,
+      } as never);
+
+      if (!codeResult.ok) {
+        consecutiveFailures++;
+        print('error', 'Kode gagal — perbaiki penyebabnya, jangan ulang kode yang sama.');
+      } else {
+        consecutiveFailures = 0;
+      }
+      continue;
+    }
+
     // --- BASH ---
     if (step.action === 'bash') {
       actionIndicator('bash', step.command);

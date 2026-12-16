@@ -16,7 +16,8 @@ export type AskFn = (
 export type PlanActionName =
   | 'edit' | 'write' | 'append' | 'mkdir' | 'bash' | 'done' | 'read'
   | 'list_dir' | 'remember' | 'mcp_call' | 'web_search' | 'web_fetch'
-  | 'chat' | 'delete' | 'rename' | 'move' | 'delegate';
+  | 'chat' | 'delete' | 'rename' | 'move' | 'delegate'
+  | 'python' | 'node';
 
 /**
  * Satu langkah hasil parse balasan LLM. Field opsional karena isinya
@@ -27,6 +28,8 @@ export interface PlanStep {
   reasoning: string;
   summary?: string;
   command?: string;
+  /** M71 (WS-4 T1) — source code untuk action python/node. */
+  code?: string;
   target?: string;
   offset?: number;
   limit?: number;
@@ -276,7 +279,7 @@ Kerjakan task tersebut sekarang — langsung pilih ACTION yang paling logis.`;
   raw = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
   const reasoningMatch = raw.match(/REASONING:\s*(.*)/);
   const reasoning = reasoningMatch ? reasoningMatch[1].trim() : '';
-  const actionMatch = raw.match(/ACTION:\s*(edit|write|append|mkdir|bash|done|read|list_dir|remember|mcp_call|web_search|web_fetch|chat|delete|rename|move|delegate)/);
+  const actionMatch = raw.match(/ACTION:\s*(edit|write|append|mkdir|bash|done|read|list_dir|remember|mcp_call|web_search|web_fetch|chat|delete|rename|move|delegate|python|node)/);
        dbg('raw LLM response:', raw.slice(0, 500) + (raw.length > 500 ? '...[truncated]' : ''));
 
   if (!actionMatch) {
@@ -293,6 +296,22 @@ Kerjakan task tersebut sekarang — langsung pilih ACTION yang paling logis.`;
     const commandMatch = raw.match(/COMMAND:\s*(.*)/);
     if (!commandMatch) throw stepError(`ACTION bash tapi tidak ada COMMAND.\n`, raw);
     return { action, reasoning, command: commandMatch[1].trim() };
+  }
+
+  // M71 (WS-4 T1) — action python/node: kode ditulis di blok CODE:
+  //   CODE: |
+  //     import json
+  //     print(json.dumps({...}))
+  // Ambil sampai baris kosong/ACTION berikutnya. Label "CODE:" wajib —
+  // tanpa itu LLM bisa mengarang kode di ACTION baris.
+  if (action === 'python' || action === 'node') {
+    const codeMatch = raw.match(/CODE:\s*\n([\s\S]*)/);
+    if (!codeMatch) throw stepError(`ACTION ${action} tapi tidak ada CODE.\n`, raw);
+    const source = codeMatch[1]
+      .replace(/\n\s*(ACTION|REASONING|SUMMARY):.*$/s, '')
+      .trim();
+    if (!source) throw stepError(`ACTION ${action} tapi CODE kosong.\n`, raw);
+    return { action, reasoning, code: source };
   }
 
   if (action === 'read') {

@@ -52,6 +52,18 @@ REASONING: <alasan singkat>
 ACTION: bash
 COMMAND: <satu baris shell command>
 
+Format jalankan kode Python (M71 — buat hitung/olah data, JANGAN pake bash buat ini):
+REASONING: <alasan singkat>
+ACTION: python
+CODE: |
+  <kode python; hasil WAJIB di-print supaya jadi output langkah>
+
+Format jalankan kode Node.js (M71 — kalau Python ga cocok):
+REASONING: <alasan singkat>
+ACTION: node
+CODE: |
+  <kode JS; hasil WAJIB di-print supaya jadi output langkah>
+
 Format baca isi file:
 REASONING: <alasan singkat>
 ACTION: read
