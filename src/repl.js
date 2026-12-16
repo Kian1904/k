@@ -345,6 +345,32 @@ async function startREPL() {
     }
 
     // /help - show available commands
+    // /status — status lengkap sesi (M69 konsep C)
+    if (instruction.toLowerCase() === '/status') {
+      const { detectEnvironment } = await import('./env-intel.js');
+      let cwd = process.cwd();
+      try { cwd = detectEnvironment().cwd; } catch { /* pakai process.cwd */ }
+      const cwdShort = cwd === '/' ? '/' : cwd.replace(/^\/data\/data\/com\.termux\/files\/home/, '~');
+      const history = getConversation(threadId, 200);
+      const { estimateTokens } = await import('./context-compaction.js');
+      const chars = history
+        .map((h) => (typeof h.content === 'string' ? h.content : JSON.stringify(h.content ?? '')))
+        .join('\n');
+      const used = estimateTokens(chars);
+      const ctxPct = Math.max(0, Math.min(100, Math.round((used / 32000) * 100)));
+      printBlock([
+        `model     : ${modelLabel}`,
+        `provider  : ${getModelPrimary() ?? '(cascade)'}`,
+        `cwd       : ${cwdShort}`,
+        `mode      : ${approvalMode.toUpperCase()}`,
+        `thread    : #${threadId}`,
+        `agents    : ${listAgents().length} registered`,
+        `mcp tools : ${availableTools.length}`,
+        `context   : ${ctxPct}% (~${used} / 32000 token)`,
+      ], 1);
+      continue;
+    }
+
     if (instruction.toLowerCase().startsWith('/mode')) {
       const arg = instruction.trim().split(/\s+/)[1];
       if (!arg) {
@@ -432,6 +458,7 @@ async function startREPL() {
         { cmd: '/auth', desc: 'Kelola autentikasi & registrasi provider AI (BARU)' },
         { cmd: '/agent', desc: 'Pilih agent ber-role (researcher/coder/reviewer)' },
         { cmd: '/mode', desc: 'Mode approval: safe | wellwell | yolo' },
+        { cmd: '/status', desc: 'Status lengkap sesi: model, provider, cwd, mode, ctx, thread' },
         { cmd: '/route', desc: 'Auto-routing ke squad: on | off | test <task>' },
         { cmd: '/plan <task>', desc: 'Lihat rencana dekomposisi task (dry-run, tanpa eksekusi)' },
         { cmd: '/squad <task>', desc: 'Jalankan task pakai multi-agent (plan + eksekusi)' },
