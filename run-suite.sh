@@ -11,7 +11,11 @@ failed_files=""
 skipped_files=""
 
 for f in tests/test-*.mjs; do
-  raw=$(node --import tsx "$f" 2>&1)
+  # M72 (WS-3): preload ci-off — package `is-in-ci` (dipakai ink) ngecek env saat
+  # module di-import; kalau env punya CI, isInCi=true → ink cuma nulis frame
+  # terakhir → capture output kosong → test renderer mati di CI. Preload ini
+  # set CI=false SEBELUM ink ter-import, jadi jalur normal (dan sama di semua OS).
+  raw=$(node --import ./tests/ci-off.mjs --import tsx "$f" 2>&1)
   code=$?
   out=$(printf '%s\n' "$raw" | grep -v "^\[telegram-bot\]")
   line=$(printf '%s\n' "$out" | grep -oE "[0-9]+ pass, [0-9]+ fail" | tail -1)

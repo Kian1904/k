@@ -56,7 +56,16 @@ export async function captureRender(
   (sink as any).rows = height;
   (sink as any).isTTY = true;
 
-  const instance = inkRender(node, { stdout: sink as any, patchConsole: false, ...opts.inkOptions });
+  // M72 (WS-3): debug:true — di mode CI, ink cuma nulis frame terakhir
+  // (path "isInCi" di ink/build/ink.js), dan erase-escape ga di-handle CI.
+  // debug:true bikin ink nulis full static output setiap frame → cocok untuk
+  // capture di CI maupun lokal. Override lewat opts.inkOptions kalau perlu.
+  const instance = inkRender(node, {
+    stdout: sink as any,
+    patchConsole: false,
+    debug: true,
+    ...opts.inkOptions,
+  });
 
   // Tunggu render + efek selesai.
   await new Promise((r) => setTimeout(r, waitMs));
