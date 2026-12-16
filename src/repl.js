@@ -61,6 +61,7 @@ async function startREPL() {
         lines: [],
         busy: false,
         status: '',
+        cwd: process.cwd(),
       },
       (value) => {
         // Input dari shell → antre buat loop utama
@@ -362,6 +363,7 @@ async function startREPL() {
       }
       approvalMode = next;
       sessionAllowed.clear(); // mode ganti → izin sesi lama jangan kebawa
+      if (shell) shell.api.setState({ mode: approvalMode });
       if (next === MODES.YOLO) {
         print('warn', '⚠️  YOLO AKTIF — semua aksi auto-approve, TERMASUK delete/rm/sudo.');
         print('warn', 'Rollback tetap ada buat edit, tapi command shell gak ada jaring pengaman.');
@@ -697,9 +699,32 @@ async function startREPL() {
         await runInstruction(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval);
       } finally {
         if (shell) shell.api.setBusy(false);
+        updateCtxIndicator(threadId);
       }
     }
   }
+}
+
+/**
+ * M69 — update indikator ctx% di shell dari ukuran history thread.
+ * Asumsi context window efektif 32k token (aman utk chat+task split);
+ * clamp 0–100. Kalau history gagal dibaca, indikator dibiarkan saja.
+ */
+function updateCtxIndicator(threadId) {
+  if (!shell) return;
+  import('./context-compaction.js')
+    .then(({ estimateTokens }) => {
+      const history = getConversation(threadId, 200);
+      const chars = history
+        .map((h) => (typeof h.content === 'string' ? h.content : JSON.stringify(h.content ?? '')))
+        .join('\n');
+      const used = estimateTokens(chars);
+      const pct = Math.max(0, Math.min(100, Math.round((used / 32000) * 100)));
+      shell.api.setState({ ctxPercent: pct });
+    })
+    .catch(() => {
+      // silent — indikator bukan fitur kritis
+    });
 }
 
 
