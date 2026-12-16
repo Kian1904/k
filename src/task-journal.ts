@@ -90,7 +90,9 @@ export function redactSecrets<T>(value: T): T {
 // ── Path & nama file ────────────────────────────────────────────────────────
 
 export function defaultJournalDir(): string {
-  return path.join(os.homedir(), '.kian_data', 'tasks');
+  // M72 (WS-3): hormati HOME kalau diset (Windows os.homedir() = USERPROFILE).
+  const home = process.env.HOME || os.homedir();
+  return path.join(home, '.kian_data', 'tasks');
 }
 
 function safeTaskId(taskId: unknown): string {

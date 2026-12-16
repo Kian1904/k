@@ -6,8 +6,12 @@ import os from 'os';
 // M46: data dir baru `~/.kian_data`. Kalau folder lama `~/.krouter_data` sudah
 // ada dan folder baru belum, pakai yang lama supaya riwayat user gak hilang.
 function resolveDataDir(): string {
-  const nextDir = path.join(os.homedir(), '.kian_data');
-  const legacyDir = path.join(os.homedir(), '.krouter_data');
+  // M72 (WS-3): os.homedir() di Windows baca USERPROFILE, bukan HOME — jadi
+  // test yang set HOME ga kepengaruh. Hormati HOME dulu kalau diset (dipakai
+  // test & sandboxing), baru fallback ke os.homedir().
+  const home = process.env.HOME || os.homedir();
+  const nextDir = path.join(home, '.kian_data');
+  const legacyDir = path.join(home, '.krouter_data');
   if (fs.existsSync(nextDir)) return nextDir;
   if (fs.existsSync(legacyDir)) return legacyDir;
   return nextDir;

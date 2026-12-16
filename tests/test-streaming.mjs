@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 let pass = 0, fail = 0;
 function check(label, cond, extra = '') {
@@ -44,7 +44,7 @@ function writeSettings(pathSuffix, name) {
 writeSettings('', 'mockstream');
 
 // Import dari SALINAN, bukan repo asli. Cache-buster biar tiap skenario fresh.
-const providers = await import(path.join(TMP, 'src', 'providers.js'));
+const providers = await import(pathToFileURL(path.join(TMP, 'src', 'providers.js')).href);
 
 try {
   console.log('\n[1] Jalur non-streaming (default, backward compat)');
@@ -77,7 +77,7 @@ try {
   writeSettings('/?mode=json-ignores-stream', 'budek');
   fs.rmSync(path.join(TMP, 'src'), { recursive: true, force: true });
   fs.cpSync(path.join(REPO_ROOT, 'src'), path.join(TMP, 'src'), { recursive: true });
-  const providers2 = await import(path.join(TMP, 'src', 'providers.js') + '?v=2');
+  const providers2 = await import(pathToFileURL(path.join(TMP, 'src', 'providers.js')).href + '?v=2');
   const chunks2 = [];
   const budek = await providers2.askWithFallback('sys', 'usr', { onToken: (t) => chunks2.push(t) });
   check('tetap balikin teks (fallback ke jalur JSON)', budek === EXPECTED, JSON.stringify(budek));
@@ -89,7 +89,7 @@ try {
   writeSettings('/?mode=reasoning-only', 'reasoning');
   fs.rmSync(path.join(TMP, 'src'), { recursive: true, force: true });
   fs.cpSync(path.join(REPO_ROOT, 'src'), path.join(TMP, 'src'), { recursive: true });
-  const providers3 = await import(path.join(TMP, 'src', 'providers.js') + '?v=3');
+  const providers3 = await import(pathToFileURL(path.join(TMP, 'src', 'providers.js')).href + '?v=3');
   let reasonErr = null;
   try {
     await providers3.askWithFallback('sys', 'usr', { onToken: () => {} });
