@@ -75,9 +75,20 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   4. supersede TERBALIK (note lama nge-supersede note baru) → karena
      created_at sama-ms + cache basi. Fix: re-check is_latest dari DB per
      iterasi + tie-break seq (rowid) + proses dari yang terbaru.
-- **BELUM**: analyzer LLM beneran (butuh wiring ke provider), vault path
-  `~/storage/shared/hermes/kian-memory/` (folder kiem diarahkan ke situ),
-  secret redaction, cloud evolve + local sync (sync file antar device).
+**M74 — vault + redaksi + config privat (selesai):**
+- `src/core/memory-paths.ts` — vault vs local resolver + deteksi secret
+  (github/openai/hf/ibk/JWT/private-key/key=value/Bearer/URL-kredensial).
+  Note yang mengandung secret TIDAK PERNAH masuk shared vault (tetap lokal
+  di `~/.kian_data/memory/`) — bukan sensor sebagian, tapi "jangan bocorin".
+  Env override `K_MEMORY_VAULT` (dipakai test + user yang mau vault lain).
+- `config.yaml` (isi asli) DIHAPUS dari history git (filter-branch) + dari
+  repo. Sekarang: `config.local.yaml` (user, gitignored, dibaca duluan) +
+  `config.template.yaml` (repo, default, ke-commit). Default branch repo
+  diubah ke `master` (ruleset non_fast_forward ngikut default branch).
+- `.env` ga pernah ke-commit (verified: ga ada API key di history).
+
+- **BELUM**: analyzer LLM beneran (butuh wiring ke provider), cloud evolve +
+  local sync (sync file antar device).
 - Auto-forget: episode expired di-purge saat evolve pass; noise filter.
 
 ### WS-2 — TUI v2 (fondasi visual)
