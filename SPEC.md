@@ -132,6 +132,35 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   `gh run view --json jobs` untuk conclusion sebenarnya.
 - M78: `actions/checkout@v4` → `@v7`, `actions/setup-node@v4` → `@v7` (v4
   masih target Node 20 yang deprecated). Commit `ea5c0b4`.
+
+**M79 — hybrid sync (local default, cloud opt-in) — WS-1 TUNTAS:**
+- Konsep "cloud" = DI MANA SAJA yang bukan device utama (box/server/laptop);
+  LLM tetap remote API — cloud cuma mesin eksekusi, bukan otak.
+- `src/core/memory-sync-config.ts` — config `sync:` di `config.local.yaml`:
+  `mode: local|cloud` (DEFAULT LOCAL), `remote`, `transport: git|http`,
+  `branch: memory-sync`, `auto: bool`. Validasi: cloud tanpa remote → error
+  jelas + fallback aman ke local.
+- `src/core/onboarding.ts` — setup pertama (config.local.yaml belum ada):
+  tanya "Connect to cloud or your server to sync evolve?" → default LOCAL.
+  Non-TTY (CI/pipe) = skip total, ga pernah block boot. Timeout 30s → default.
+- `src/commands/setup.ts` — `/setup` (status | sync local | sync cloud <url>
+  [git|http] | sync auto on|off | wizard).
+- `src/core/memory-sync-exec.ts` — push/pull bundle: transport **git**
+  (commit ke branch `memory-sync` di remote, push idempoten: bandingkan
+  KONTEN note bukan metadata yang berubah tiap export) dan **http**
+  (POST/GET `/memory-sync`). Pull → import + reindex dari file .md.
+- Auto mode: setiap task selesai → evolve pass (selalu di local) + push
+  bundle ke remote (kalau mode cloud + auto).
+- E2E tanpa jaringan: push ke bare repo lokal → clone → pull di "device
+  kedua" (HOME + K_MEMORY_VAULT beda) → note utuh (frontmatter di-enrich,
+  body + id terbawa).
+- Pitfall yang ketahuan saat test: (1) `withHome` test helper yang return
+  `fn(base)` tanpa await bikin `finally` restore env SEBELUM body async
+  selesai → test nulis ke vault ASLI. (2) Idempotensi harus bandingkan konten
+  note, bukan bundle JSON mentah (created_at berubah tiap export).
+- 7 test baru (`tests/test-sync-hybrid-m79.mjs`). Suite: 1839/0, 119 file.
+  Commit `0a0de7f`.
+- **Sisa WS-1: TIDAK ADA.** Sync otomatis = selesai (auto mode + push).
 - Auto-forget: episode expired di-purge saat evolve pass; noise filter.
 
 ### WS-2 — TUI v2 (fondasi visual)
