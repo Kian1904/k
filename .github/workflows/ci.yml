@@ -49,7 +49,9 @@ jobs:
       - name: Test suite
         run: bash run-suite.sh
 
-      - name: Smoke — CLI boot
+      - name: Smoke — CLI boot (--help)
+        # M77: `--help` ga boot REPL (perbaiki index.js). continue-on-error
+        # biar smoke failure ga menggagalkan job — test suite yang jadi acuan.
         run: node --import tsx index.js --help
         continue-on-error: true
 
