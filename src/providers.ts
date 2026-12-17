@@ -193,6 +193,11 @@ export function getModelPrimary(): string | null { return _primaryKey; }
 
 export const fallbackState: { lastProvider: string | null } = { lastProvider: null };
 
+// M80b — hook real-time: repl daftarin callback (setState model) di sini;
+// providers manggil tiap kali provider AKTIF berubah (failover/fallback).
+// Kosong = tidak ada yang dengarkan (test, CLI one-shot).
+export const onActiveProviderChange: { fn: ((label: string) => void) | null } = { fn: null };
+
 // ── Build active provider list from settings.json ────────────────────────────
 export function getDynamicProviders(): DynamicProvider[] {
   const providersData = loadProviders();
@@ -259,7 +264,12 @@ export async function raceProviders(
     try {
       const result = await p.fn(systemPrompt, userPrompt, onToken);
       providerHealth.recordSuccess(p.key);
+      const changed = fallbackState.lastProvider !== p.name;
       fallbackState.lastProvider = p.name;
+      // M80b: bar status real-time — provider yang BENAR-BENAR menjawab.
+      if (changed && onActiveProviderChange.fn) {
+        try { onActiveProviderChange.fn(`${p.name.toUpperCase()} (${p.name})`); } catch { /* UI opsional */ }
+      }
       return result;
     } catch (err) {
       const e = err as Error;
@@ -275,7 +285,12 @@ export async function raceProviders(
       console.log(`[FALLBACK] ${p.name} gagal (${e.message.slice(0, 200)}) — coba provider berikutnya...`);
     }
   }
+  const hadProvider = fallbackState.lastProvider !== null;
   fallbackState.lastProvider = null;
+  // M80b: semua gagal → bar balik ke label primary biar ga ngeklaim yang salah.
+  if (hadProvider && onActiveProviderChange.fn) {
+    try { onActiveProviderChange.fn(''); } catch { /* UI opsional */ }
+  }
   throw new Error(`Semua provider gagal:\n${errors.join('\n')}`);
 }
 

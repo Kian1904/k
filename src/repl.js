@@ -125,9 +125,10 @@ async function startREPL() {
 
   const agentMd = loadAgentMd();
   const currentModel = getModelPrimary();
+  // M80: fallback = provider pertama yang aktif, BUKAN label xkiro hardcoded.
   const modelLabel = currentModel
     ? (PROVIDER_NAMES.find(p => p.key === currentModel)?.label || currentModel)
-    : 'xKiro / DeepSeek-v4-Pro';
+    : (PROVIDER_NAMES[0]?.label ?? '(belum ada provider)');
 
   const agentList = listAgents();
   banner('0.2.0', modelLabel, agentList.length, availableTools.length);
@@ -870,4 +871,26 @@ function updateCtxIndicator(threadId) {
 }
 
 
-export { startREPL, sessionAllowed };
+// M80 — update label model di shell status bar + prompt, dipanggil /model.
+function updateModelLabel(label) {
+  if (shell && label) shell.api.setState({ model: label });
+}
+// M80b — hook failover: provider yang benar-benar menjawab → bar real-time.
+function wireProviderHook() {
+  import('./providers.ts').then(({ onActiveProviderChange, getModelPrimary, PROVIDER_NAMES }) => {
+    onActiveProviderChange.fn = (label) => {
+      if (!shell) return;
+      if (label) shell.api.setState({ model: label });
+      else {
+        // semua provider gagal → tampilkan primary lagi
+        const cur = getModelPrimary();
+        shell.api.setState({
+          model: PROVIDER_NAMES.find((p) => p.key === cur)?.label ?? cur ?? '(provider gagal)',
+        });
+      }
+    };
+  }).catch(() => {});
+}
+wireProviderHook();
+
+export { startREPL, sessionAllowed, updateModelLabel };

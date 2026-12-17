@@ -33,6 +33,12 @@ export async function handleModel(arg?: string): Promise<void> {
   }
 
   setModelPrimary(chosen.key);
+  // M80: bar status (Shell + PulseLine) harus ikut — sebelumnya stuck di
+  // provider lama karena state shell ga pernah di-update setelah /model.
+  try {
+    const repl = await import('../repl.js') as { updateModelLabel?: (label: string) => void };
+    repl.updateModelLabel?.(chosen.label);
+  } catch { /* shell belum aktif / REPL lama */ }
   // M70: persist ke config.yaml biar pilihan kebawa antar sesi (bukan cuma runtime).
   try {
     const { writeRoutingConfig } = await import('../config-store.ts');

@@ -23,14 +23,14 @@ export interface ProviderConfig {
 // 3 Default Providers bawaan (seed) — hanya yang terverifikasi jalan (2026-11-14).
 // Dibuang: xkiro-coder (model 404), gemini (key kosong), openrouter (401),
 // mistral (429 rate limit). Lihat SPEC M57.
+// M80 — provider yang DIBUANG permanen (permintaan user: "delete model
+// xkiro dari bar atas sama bar bawah"). Meski key-nya masih ada di .env,
+// provider ini ga akan muncul di registry/menu.
+const EXCLUDED_PROVIDERS = new Set(['xkiro', 'xkiro-coder']);
+
 const DEFAULT_PROVIDERS: ProviderConfig[] = [
-  {
-    name: "xkiro",
-    baseUrl: "https://api.xkiro.com/v1",
-    apiKey: process.env.XKIRO_API_KEY || "",
-    model: process.env.XKIRO_MODEL || "mistralai/mistral-large-2512",
-    active: true
-  },
+  // M80: xkiro DIBUANG dari seed (permintaan user: "delete model xkiro").
+  // Kalau suatu saat butuh lagi, tambahkan XKIRO_API_KEY + entri di sini.
   {
     name: "nvidia",
     baseUrl: "https://integrate.api.nvidia.com/v1",
@@ -60,7 +60,7 @@ export function loadProviders(): ProviderConfig[] {
     const seeded = DEFAULT_PROVIDERS.map(p => ({ ...p }));
     applyEnvOverrides(seeded);
     applyConfigModelOverrides(seeded);
-    return seeded;
+    return ensureEnvProviders(seeded);
   }
 
   try {
@@ -74,10 +74,39 @@ export function loadProviders(): ProviderConfig[] {
     // truth for API keys.
     applyEnvOverrides(parsed as ProviderConfig[]);
     applyConfigModelOverrides(parsed as ProviderConfig[]);
-    return parsed as ProviderConfig[];
+    return ensureEnvProviders(parsed as ProviderConfig[]);
   } catch {
-    return DEFAULT_PROVIDERS;
+    const seeded = DEFAULT_PROVIDERS.map(p => ({ ...p }));
+    applyEnvOverrides(seeded);
+    applyConfigModelOverrides(seeded);
+    return ensureEnvProviders(seeded);
   }
+}
+
+/**
+ * M80 — .env adalah sumber kebenaran untuk API keys, JUGA untuk daftar
+ * provider: provider yang ada `*_API_KEY` di .env tapi belum terdaftar
+ * (mis. openrouter, mistral) ikut masuk registry — bukan di-skip.
+ */
+function ensureEnvProviders(providers: ProviderConfig[]): ProviderConfig[] {
+  const known = new Set(providers.map(p => p.name));
+  const extras: ProviderConfig[] = [];
+  for (const [key, val] of Object.entries(process.env)) {
+    if (!key.endsWith('_API_KEY') || !val) continue;
+    if (key.startsWith('MCP_')) continue;          // bukan LLM provider
+    if (key === 'TAVILY_API_KEY' || key === 'SERPER_API_KEY') continue; // search tools
+    const name = key.slice(0, -'_API_KEY'.length).toLowerCase().replace(/_/g, '-');
+    if (EXCLUDED_PROVIDERS.has(name)) continue;    // M80: dibuang permanen
+    if (known.has(name)) continue;
+    extras.push({
+      name,
+      baseUrl: '',
+      apiKey: val,
+      model: process.env[key.replace('_API_KEY', '_MODEL')] || '',
+      active: true,
+    });
+  }
+  return [...providers, ...extras];
 }
 
 function applyEnvOverrides(providers: ProviderConfig[]): void {
