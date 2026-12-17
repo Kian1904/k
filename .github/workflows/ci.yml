@@ -11,6 +11,17 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+# M77 — dedupe trigger. `main` = mirror dari `master` (isi sama persis), jadi
+# push ke dua branch itu 2× matrix yang identik.
+#
+# Group = commit SHA (BUKAN branch): push ke main DAN master dari commit yang
+# sama → group sama → run kedua MEMBATALKAN run pertama (cancel-in-progress).
+# Efeknya: 1 matrix per commit, bukan 2. Push ke branch berbeda dgn commit
+# sama tetap 1 run; commit beda tetep jalan semua (ga ada yang hilang).
+concurrency:
+  group: ci-${{ github.sha }}
+  cancel-in-progress: true
+
 defaults:
   run:
     shell: 'bash'
