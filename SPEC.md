@@ -161,6 +161,44 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
 - 7 test baru (`tests/test-sync-hybrid-m79.mjs`). Suite: 1839/0, 119 file.
   Commit `0a0de7f`.
 - **Sisa WS-1: TIDAK ADA.** Sync otomatis = selesai (auto mode + push).
+
+**M80 — status bar real-time + perbaikan cascade (17 Des):**
+- M80a/b: `/model` persistent + `.settings.json` hilang → seed provider dari
+  `.env`. `ensureEnvProviders`: provider yang punya `*_API_KEY` di .env ikut
+  terdaftar (openrouter/mistral), bukan di-skip.
+- M80c: WarpBar render `provider || model` → `/model` push `model`+`provider`
+  bareng (sebelumnya prompt keliatan stuck).
+- M80d: `printAssistantMessage`/`printUserMessage`/`header` wrote `console.log`
+  mentah → ketimpa frame Ink → **reply "hilang"**. Fix: lewat `uiSink`.
+- M80e: **circuit breaker fail-open** — semua provider cooldown → primary
+  tetap dicoba (sebelumnya: cascade mati total → "Semua provider gagal" →
+  reply kosong). Akar: `classifyIntent` kena 429 → groq cooldown →
+  `runCasual` skip semua.
+- M80f: provider .env extra dapat `DEFAULT_BASE_URLS` (openrouter/mistral) —
+  sebelumnya baseUrl kosong → `fetch('')` → "Invalid URL" → cascade mati.
+- M80g: **BLACKLIST model permanen** (`src/core/model-blacklist.ts`): default
+  prefix `nvidia/`; provider yang modelnya terlarang → DIMATIKAN, atau diganti
+  `blacklist.fallback.<provider>`. Jalur TERAKHIR (setelah semua override
+  model). Config: `blacklist.models` + `blacklist.fallback` di
+  config.local.yaml.
+- Label bar: primary selalu tampil; kalau provider aktif ≠ primary →
+  `primary (via aktif)`.
+
+**Provider state akhir (17 Des):**
+- nvidia → `poolside/laguna-xs-2.1` (primary) · groq → `qwen/qwen3.8-27b` ·
+  openrouter → `z-ai/glm-5.3:free` (ctx 1M, tools terverifikasi).
+- Cascade: `nvidia → groq → openrouter`. Mistral DIHAPUS. Key OpenRouter lama
+  (401 "User not found") diganti.
+- Model free OpenRouter yang terverifikasi jalan: `z-ai/glm-5.3:free` (text
+  ✅ tools ✅), `scaledown/toolcall:free` (tools ✅), `liquid/lfm-3-1.7b:free`,
+  `openrouter/free`, `~z-ai/glm-latest:free`, `~recursive/flint-latest:free`,
+  `recursive/flint-v1.1:free`. Gagal/limit: `google/gemma-4-31b-it:free` (429),
+  `scaledown/toolcall-fast:free` (wajib tools array). Semua `nvidia/*`
+  diblokir.
+- Model NVIDIA (NIM) yang terverifikasi available: `qwen/qwen4-35b-a3b`,
+  `thinkingmachines/inkling-2-mini`, `minimaxai/minimax-m3.1-flash`,
+  `stepfun-ai/step-5-preview`. `z-ai/glm-5.3-flash` terdaftar tapi timeout
+  2×110 detik (praktis ga bisa dipakai via NIM free tier).
 - Auto-forget: episode expired di-purge saat evolve pass; noise filter.
 
 ### WS-2 — TUI v2 (fondasi visual)
