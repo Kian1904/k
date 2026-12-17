@@ -178,8 +178,50 @@ export async function handleMemory(arg?: string): Promise<void> {
     return;
   }
 
+  // M79 — push/pull cloud sync (hybrid local/cloud).
+  if (sub === 'push' || sub === 'pull') {
+    const { readSyncConfig, validateSyncConfig } = await import('../core/memory-sync-config.ts');
+    const cfg = readSyncConfig();
+    const err = validateSyncConfig(cfg);
+    if (err) {
+      print('warn', err);
+      return;
+    }
+    if (cfg.mode !== 'cloud') {
+      print('warn', 'Sync mode = local. Pindah dulu: /setup sync cloud <remote-url>');
+      return;
+    }
+    const exec = await import('../core/memory-sync-exec.ts');
+    const isGit = cfg.transport === 'git';
+    if (sub === 'push') {
+      const r = isGit ? exec.pushBundle(cfg) : await exec.pushBundleHttp(cfg);
+      print(r.ok ? 'model' : 'warn', `Push: ${r.detail}`);
+      return;
+    }
+    const r = isGit ? exec.pullBundle(cfg) : await exec.pullBundleHttp(cfg);
+    print(r.ok ? 'model' : 'warn', `Pull: ${r.detail}`);
+    return;
+  }
+
+  if (sub === 'syncall') {
+    const { readSyncConfig } = await import('../core/memory-sync-config.ts');
+    const cfg = readSyncConfig();
+    if (cfg.mode !== 'cloud') {
+      print('warn', 'Sync mode = local. Ga ada yang di-sync.');
+      return;
+    }
+    const exec = await import('../core/memory-sync-exec.ts');
+    const isGit = cfg.transport === 'git';
+    const push = isGit ? exec.pushBundle(cfg) : await exec.pushBundleHttp(cfg);
+    print(push.ok ? 'model' : 'warn', `Push: ${push.detail}`);
+    if (!push.ok) return;
+    const pull = isGit ? exec.pullBundle(cfg) : await exec.pullBundleHttp(cfg);
+    print(pull.ok ? 'model' : 'warn', `Pull: ${pull.detail}`);
+    return;
+  }
+
   print(
     'warn',
-    `Subcommand ga dikenal: "${sub}". Pilihan: status | list <q> | show <id> | evolve | sync | export [file] | import <file>`
+    `Subcommand ga dikenal: "${sub}". Pilihan: status | list <q> | show <id> | evolve | sync | export [file] | import <file> | push | pull | syncall`
   );
 }

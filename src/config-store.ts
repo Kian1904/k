@@ -31,14 +31,14 @@ const __dirname = path.dirname(__filename);
 //   1. config.local.yaml  → config LOKAL user (gitignored, isi sebenarnya)
 //   2. config.yaml        → template/repo (default, ke-commit)
 // Kalau keduanya ada, local menang per-key.
-const CONFIG_LOCAL_PATH = path.join(__dirname, '..', 'config.local.yaml');
+export const CONFIG_LOCAL_PATH = path.join(__dirname, '..', 'config.local.yaml');
 const CONFIG_PATH = path.join(__dirname, '..', 'config.yaml');
 const CONFIG_TEMPLATE_PATH = path.join(__dirname, '..', 'config.template.yaml');
 // Urutan merge: template (default) → config.yaml → config.local.yaml.
 // Yang belakangan MENANG per-key.
 const CONFIG_PATHS = [CONFIG_TEMPLATE_PATH, CONFIG_PATH, CONFIG_LOCAL_PATH];
 
-type YamlValue = string | number | boolean | YamlValue[] | { [k: string]: YamlValue };
+export type YamlValue = string | number | boolean | YamlValue[] | { [k: string]: YamlValue };
 
 /** Parse mini-YAML jadi object. Throw dengan pesan jelas kalau struktur aneh. */
 export function parseMiniYaml(text: string): Record<string, YamlValue> {

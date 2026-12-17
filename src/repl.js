@@ -42,6 +42,15 @@ async function startREPL() {
   // M68 tahap-4: tui.js ANSI-manual dihapus — ink shell satu-satunya TUI.
   // Fallback non-TTY = plain text, tanpa clear-screen manual.
 
+  // M79 (WS-1 hybrid): onboarding setup pertama — nanya sync mode sekali.
+  // Default LOCAL, skip total kalau bukan TTY (CI/pipe ga pernah nyangkut).
+  try {
+    const { runOnboarding } = await import('./core/onboarding.ts');
+    await runOnboarding();
+  } catch {
+    // onboarding ga boleh pernah nge-block boot
+  }
+
   // ── M58: ink shell (opsional) ──────────────────────────────────────────────
   // Kalau K_UI=ink + TTY, pakai ink shell sebagai UI utama. Semua output
   // (print/printBlock/dll) di-redirect ke shell, dan input diambil dari shell.
@@ -181,6 +190,14 @@ async function startREPL() {
     if (instruction.toLowerCase().startsWith('/memory')) {
       const arg = instruction.split(' ').slice(1).join(' ').trim();
       await handleMemory(arg);
+      continue;
+    }
+
+    // /setup — M79: konfigurasi sync (hybrid local/cloud)
+    if (instruction.toLowerCase().startsWith('/setup')) {
+      const arg = instruction.split(' ').slice(1).join(' ').trim();
+      const { handleSetup } = await import('./commands/setup.ts');
+      await handleSetup(arg);
       continue;
     }
 
@@ -739,7 +756,20 @@ async function startREPL() {
         updateCtxIndicator(threadId);
         // M73 (WS-1): evolve pass jalan saat agent idle — memory "grow" tanpa
         // perlu perintah manual. Best-effort: kalau gagal, task tetep sukses.
-        await runEvolveIfIdle();
+        // M79: bisa dimatikan lewat /setup sync auto off (default ON utk local).
+        const { readSyncConfig } = await import('./core/memory-sync-config.ts');
+        const syncCfg = readSyncConfig();
+        if (syncCfg.auto || syncCfg.mode === 'local') await runEvolveIfIdle();
+        // M79 hybrid: mode cloud + auto → push bundle ke remote setelah evolve.
+        if (syncCfg.mode === 'cloud' && syncCfg.auto) {
+          try {
+            const exec = await import('./core/memory-sync-exec.ts');
+            const r = syncCfg.transport === 'git'
+              ? exec.pushBundle(syncCfg)
+              : await exec.pushBundleHttp(syncCfg);
+            if (r.ok && shell && r.detail) print('info', `Sync: ${r.detail}`);
+          } catch { /* sync best-effort */ }
+        }
       }
     }
   }
