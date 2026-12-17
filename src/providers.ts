@@ -256,11 +256,20 @@ export async function raceProviders(
   onToken?: TokenCallback
 ): Promise<string> {
   const errors: string[] = [];
+  // M80e: fail-open — kalau SEMUA cooldown, provider pertama tetap dicoba.
+  // Rate limit itu tebakan; lebih baik kena 429 sekali lagi daripada chat
+  // mati total cuma karena circuit breaker terlalu agresif.
+  const cooldownSkipped: DynamicProvider[] = [];
+  const usable: DynamicProvider[] = [];
   for (const p of providerList) {
-    if (!providerHealth.isAvailable(p.key)) {
-      errors.push(`${p.name}: cooldown aktif (rate limit sebelumnya)`);
-      continue;
-    }
+    if (!providerHealth.isAvailable(p.key)) cooldownSkipped.push(p);
+    else usable.push(p);
+  }
+  if (usable.length === 0 && cooldownSkipped.length > 0) {
+    console.log(`[CIRCUIT] Semua provider cooldown — tetap coba ${cooldownSkipped[0].name} (fail-open).`);
+    usable.push(cooldownSkipped[0]);
+  }
+  for (const p of usable) {
     try {
       const result = await p.fn(systemPrompt, userPrompt, onToken);
       providerHealth.recordSuccess(p.key);
@@ -268,7 +277,7 @@ export async function raceProviders(
       fallbackState.lastProvider = p.name;
       // M80b: bar status real-time — provider yang BENAR-BENAR menjawab.
       if (changed && onActiveProviderChange.fn) {
-        try { onActiveProviderChange.fn(`${p.name.toUpperCase()} (${p.name})`); } catch { /* UI opsional */ }
+        try { onActiveProviderChange.fn(p.name); } catch { /* UI opsional */ }
       }
       return result;
     } catch (err) {
