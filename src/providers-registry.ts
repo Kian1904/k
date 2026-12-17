@@ -7,6 +7,7 @@ import os from 'os';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { readRoutingConfig } from './config-store.ts';
+import { isBlacklisted, readBlacklistConfig } from './core/model-blacklist.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = path.join(__dirname, '..'); // root repo (src/../ = root)
@@ -74,7 +75,9 @@ export function loadProviders(): ProviderConfig[] {
     const seeded = DEFAULT_PROVIDERS.map(p => ({ ...p }));
     applyEnvOverrides(seeded);
     applyConfigModelOverrides(seeded);
-    return ensureEnvProviders(seeded);
+    const seeded2 = ensureEnvProviders(seeded);
+    applyModelBlacklist(seeded2);
+    return seeded2;
   }
 
   try {
@@ -88,12 +91,16 @@ export function loadProviders(): ProviderConfig[] {
     // truth for API keys.
     applyEnvOverrides(parsed as ProviderConfig[]);
     applyConfigModelOverrides(parsed as ProviderConfig[]);
-    return ensureEnvProviders(parsed as ProviderConfig[]);
+    const parsed2 = ensureEnvProviders(parsed as ProviderConfig[]);
+    applyModelBlacklist(parsed2);
+    return parsed2;
   } catch {
     const seeded = DEFAULT_PROVIDERS.map(p => ({ ...p }));
     applyEnvOverrides(seeded);
     applyConfigModelOverrides(seeded);
-    return ensureEnvProviders(seeded);
+    const seeded2 = ensureEnvProviders(seeded);
+    applyModelBlacklist(seeded2);
+    return seeded2;
   }
 }
 
@@ -160,13 +167,35 @@ function applyEnvOverrides(providers: ProviderConfig[]): void {
 function applyConfigModelOverrides(providers: ProviderConfig[]): void {
   try {
     const models = readRoutingConfig()?.models;
-    if (!models) return;
-    for (const p of providers) {
-      const model = models[p.name];
-      if (typeof model === 'string' && model.trim()) p.model = model;
+    if (models) {
+      for (const p of providers) {
+        const model = models[p.name];
+        if (typeof model === 'string' && model.trim()) p.model = model;
+      }
     }
   } catch {
     // config optional; .env/default model remains usable
+  }
+
+}
+
+/**
+ * M80g — blacklist model. Model yang diblokir PERMANEN. Kalau provider punya
+ * model pengganti di `blacklist.fallback`, pakai itu; kalau tidak, provider
+ * dimatikan. WAJIB jalan TERAKHIR (setelah semua override model berlaku).
+ */
+function applyModelBlacklist(providers: ProviderConfig[]): void {
+  const { patterns, fallback } = readBlacklistConfig();
+  for (const p of providers) {
+    if (!isBlacklisted(p.model, patterns)) continue;
+    const repl = fallback[p.name];
+    if (repl && !isBlacklisted(repl, patterns)) {
+      console.log(`[BLACKLIST] Model "${p.model}" diblokir — provider ${p.name} pakai "${repl}".`);
+      p.model = repl;
+    } else {
+      console.log(`[BLACKLIST] Model "${p.model}" diblokir — provider ${p.name} dimatikan.`);
+      p.active = false;
+    }
   }
 }
 
