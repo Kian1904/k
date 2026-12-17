@@ -7,7 +7,7 @@ import { askWithFallback, PROVIDER_NAMES, setModelPrimary, getModelPrimary } fro
 import { runCasual } from './run-casual.js';
 import { runInstruction, getActiveAgent, setActiveAgent, listAgents, plan, executePlan } from './orchestrator.ts';
 import { discoverTools } from '../mcp/client.js';
-import { print, printBlock, printUserMessage, printAssistantMessage, printSystemMessage, header, sep, blank, PROMPT, completer, banner, setUiSink } from './ui.js';
+import { print, printBlock, printUserMessage, printAssistantMessage, printSystemMessage, printAssistantReply, header, sep, blank, PROMPT, completer, banner, setUiSink, setStreamSink } from './ui.js';
 import { createSquadUiState, applySquadEvent, renderPlainSquad, shouldUseInk } from './squad-ui.js';
 import { startInkSquadUi } from './renderer/SquadView.tsx';
 import { readEnv } from './env.js';
@@ -88,6 +88,11 @@ async function startREPL() {
     );
     // Redirect semua output UI ke shell
     setUiSink((kind, text) => shell.api.pushLine({ kind, text }));
+    // M80h: streaming reply → state.streaming shell (bukan stdout mentah).
+    setStreamSink((text) => {
+      if (!shell) return;
+      shell.api.streamChunk(text);
+    });
   }
 
   const rl = useInkShell ? null : readline.createInterface({
@@ -726,18 +731,30 @@ async function startREPL() {
       logStep({ threadId, role: 'user', content: instruction });
       logStep({ threadId, role: 'assistant', content: response });
       
-      // M68: plain fallback (ink shell merender via pushLine sendiri)
-      process.stdout.write(`> ${instruction}\n`);
-      process.stdout.write(`KIANNNNN: ${response}\n`);
+      // M80h: lewat sink — stdout mentah ketimpa frame Ink.
+      if (shell) {
+        shell.api.endStream();
+        print('user', instruction);
+        printAssistantReply(String(response));
+      } else {
+        process.stdout.write(`> ${instruction}\n`);
+        process.stdout.write(`KIANNNNN: ${response}\n`);
+      }
     }
     else if (intent === 'hybrid') {
       const response = await runCasual(instruction, [], stats, trackProvider, trackAction);
       logStep({ threadId, role: 'user', content: instruction });
       logStep({ threadId, role: 'assistant', content: response });
       
-      // M68: plain fallback
-      process.stdout.write(`> ${instruction}\n`);
-      process.stdout.write(`KIANNNNN: ${response}\n`);
+      // M80h: lewat sink (lihat blok casual di atas).
+      if (shell) {
+        shell.api.endStream();
+        print('user', instruction);
+        printAssistantReply(String(response));
+      } else {
+        process.stdout.write(`> ${instruction}\n`);
+        process.stdout.write(`KIANNNNN: ${response}\n`);
+      }
       const cont = await ask('  Mau lanjut eksekusi task? (y/n): ');
       if (cont.trim().toLowerCase() === 'y') {
         await runInstruction(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval);
@@ -749,6 +766,7 @@ async function startREPL() {
       // TUI: Show processing animation sebelum task start
       if (shell) shell.api.setBusy(true);
       else process.stdout.write('memproses task...\n');
+      if (shell) shell.api.setStatus('bekerja...');
 
       try {
         await runInstruction(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval);

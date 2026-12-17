@@ -73,6 +73,15 @@ let _uiSink = null;
 export function setUiSink(fn) { _uiSink = typeof fn === 'function' ? fn : null; }
 export function getUiSink() { return _uiSink; }
 
+// M80h — sink khusus STREAMING. Reply yang mengalir (token per token) ga bisa
+// lewat pushLine per token (ribet & flicker); teks di-buffer lalu masuk
+// state.streaming shell. Tanpa ini, process.stdout.write mentah ketimpa
+// frame Ink → user ga lihat balasan sama sekali.
+let _streamSink = null;
+export function setStreamSink(fn) { _streamSink = typeof fn === 'function' ? fn : null; }
+export function getStreamSink() { return _streamSink; }
+export function hasUiSink() { return Boolean(_uiSink || _streamSink); }
+
 export function print(type, text) {
   text = text || '';
   if (_uiSink) {
@@ -104,6 +113,20 @@ export function printBlock(text, indentN) {
   for (const line of wrap(String(text), w() - indentN)) {
     console.log(sp + line);
   }
+}
+
+/**
+ * M80h — cetak balasan assistant (streaming-aware). Kalau stream sink terpasang,
+ * teks dikirim ke sana (mengalir); kalau tidak, printBlock biasa.
+ */
+export function printAssistantReply(text) {
+  const t = String(text ?? '');
+  if (!t.trim()) return;
+  if (_streamSink) {
+    _streamSink(t);
+    return;
+  }
+  printBlock(t);
 }
 
 export function printUserMessage(text) {

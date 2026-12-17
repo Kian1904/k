@@ -1,7 +1,7 @@
 // src/run-casual.js — Handler percakapan santai (casual reply)
 
 import { askWithFallback, fallbackState } from './providers.ts';
-import { printBlock, blank } from './ui.js';
+import { getStreamSink, hasUiSink, printAssistantReply, printBlock, blank, actionIndicator } from './ui.js';
 import { readEnv } from './env.js';
 
 // Mode streaming: set K_STREAM=0 buat matiin (fallback ke print sekali).
@@ -32,7 +32,14 @@ export async function runCasual(instruction, history = [], stats, trackProvider,
       let started = false;   // sudah lewat blok thinking?
       let raw = '';          // akumulasi buat deteksi tag thinking
 
-      const flush = (text) => { if (text) process.stdout.write(text); };
+      // M80h: streaming reply harus lewat stream sink (bukan stdout mentah —
+      // stdout mentah ketimpa frame Ink di mode TUI).
+      const flush = (text) => {
+        if (!text) return;
+        const sink = getStreamSink();
+        if (sink) { sink(text); return; }
+        process.stdout.write(text);
+      };
 
       reply = await askWithFallback(CASUAL_SYSTEM, instruction, {
         onToken: (t) => {
@@ -61,10 +68,11 @@ export async function runCasual(instruction, history = [], stats, trackProvider,
         const cleaned = raw.replace(/<think[\s\S]*?<\/think>/gi, '').trim();
         flush(cleaned);
       }
-      process.stdout.write('\n');
+      // newline penutup stream
+      if (!getStreamSink()) process.stdout.write('\n');
     } else {
       reply = await askWithFallback(CASUAL_SYSTEM, instruction);
-      printBlock(reply.replace(/<think[\s\S]*?<\/think>/gi, '').trim());
+      printAssistantReply(reply.replace(/<think[\s\S]*?<\/think>/gi, '').trim());
     }
 
     blank();
