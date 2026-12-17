@@ -34,6 +34,12 @@ export function wrap(text, width) {
 }
 
 export function header(model, tools) {
+  // M80d: header juga lewat sink — console.log mentah ketimpa Ink dan
+  // jadi kotak "berulang" yang nututin layar (bug di screenshot user).
+  if (_uiSink) {
+    _uiSink('system', `K' · ${model}`);
+    return;
+  }
   const width = w();
   const line1 = "K'  \u00B7  " + model;
   const line2 = tools && tools.length ? 'tools: ' + tools.join(', ') : null;
@@ -101,6 +107,12 @@ export function printBlock(text, indentN) {
 }
 
 export function printUserMessage(text) {
+  // M80d: di Ink mode, console.log mentah ditimpa frame render berikutnya →
+  // pesan "hilang". Lewat sink biar masuk state.lines shell.
+  if (_uiSink) {
+    _uiSink('user', String(text));
+    return;
+  }
   const width = w();
   const lines = wrap(String(text), width - 10);
   console.log('');
@@ -114,6 +126,12 @@ export function printUserMessage(text) {
 }
 
 export function printAssistantMessage(text) {
+  // M80d: sama — balasan assistant harus masuk state.lines, bukan console.log
+  // yang ketimpa frame Ink (inilah kenapa reply "ga muncul").
+  if (_uiSink) {
+    _uiSink('assistant', String(text));
+    return;
+  }
   const width = w();
   const lines = wrap(String(text), width - 15);
   console.log('');
@@ -127,6 +145,10 @@ export function printAssistantMessage(text) {
 }
 
 export function printSystemMessage(text) {
+  if (_uiSink) {
+    _uiSink('system', String(text));
+    return;
+  }
   const width = w();
   const lines = wrap(String(text), width - 10);
   console.log('');
