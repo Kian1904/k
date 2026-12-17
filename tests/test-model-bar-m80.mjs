@@ -47,7 +47,15 @@ async function main() {
       .replace(/: ProviderConfig/g, '')
       .replace(/: Record<string, string>/g, '');
     const sandbox = { process: { env: { NVIDIA_API_KEY: 'k1', OPENROUTER_API_KEY: 'k2', XKIRO_API_KEY: 'k3', TAVILY_API_KEY: 'k4', MCP_X_API_KEY: 'k5' } } };
-    const fn = new Function('process', `const EXCLUDED_PROVIDERS = new Set(['xkiro', 'xkiro-coder']); ${block}; return ensureEnvProviders([
+    const fn = new Function('process', `
+      const EXCLUDED_PROVIDERS = new Set(['xkiro', 'xkiro-coder']);
+      const DEFAULT_BASE_URLS = {
+        openrouter: 'https://openrouter.ai/api/v1',
+        mistral: 'https://api.mistral.ai/v1',
+        groq: 'https://api.groq.com/openai/v1',
+        nvidia: 'https://integrate.api.nvidia.com/v1',
+      };
+      ${block}; return ensureEnvProviders([
       { name: 'nvidia', baseUrl: '', apiKey: 'k1', model: '', active: true },
     ]);`);
     const out = fn(sandbox.process);

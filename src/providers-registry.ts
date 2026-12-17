@@ -28,6 +28,20 @@ export interface ProviderConfig {
 // provider ini ga akan muncul di registry/menu.
 const EXCLUDED_PROVIDERS = new Set(['xkiro', 'xkiro-coder']);
 
+// M80f — baseUrl default untuk provider yang dikenal dari .env.
+// Tanpa ini, provider .env extra terdaftar dengan baseUrl kosong → fetch ke
+// '' → "Invalid URL" → cascade gagal semua.
+const DEFAULT_BASE_URLS: Record<string, string> = {
+  openrouter: 'https://openrouter.ai/api/v1',
+  mistral: 'https://api.mistral.ai/v1',
+  groq: 'https://api.groq.com/openai/v1',
+  nvidia: 'https://integrate.api.nvidia.com/v1',
+  deepseek: 'https://api.deepseek.com/v1',
+  together: 'https://api.together.xyz/v1',
+  fireworks: 'https://api.fireworks.ai/inference/v1',
+  cerebras: 'https://api.cerebras.ai/v1',
+};
+
 const DEFAULT_PROVIDERS: ProviderConfig[] = [
   // M80: xkiro DIBUANG dari seed (permintaan user: "delete model xkiro").
   // Kalau suatu saat butuh lagi, tambahkan XKIRO_API_KEY + entri di sini.
@@ -98,9 +112,11 @@ function ensureEnvProviders(providers: ProviderConfig[]): ProviderConfig[] {
     const name = key.slice(0, -'_API_KEY'.length).toLowerCase().replace(/_/g, '-');
     if (EXCLUDED_PROVIDERS.has(name)) continue;    // M80: dibuang permanen
     if (known.has(name)) continue;
+    const baseUrl = DEFAULT_BASE_URLS[name] ?? process.env[key.replace('_API_KEY', '_BASE_URL')] ?? '';
+    if (!baseUrl) continue; // ga dikenal & ga ada override → JANGAN daftarkan
     extras.push({
       name,
-      baseUrl: '',
+      baseUrl,
       apiKey: val,
       model: process.env[key.replace('_API_KEY', '_MODEL')] || '',
       active: true,
