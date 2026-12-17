@@ -108,6 +108,22 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   reindex 2 note → retrieval jalan.
 
 - **BELUM**: sync otomatis (schedule/daemon) — saat ini manual per-pakai.
+
+**M77 — audit CI (17 Des 2026):**
+- Bukti: commit `f06df81` (SEBELUM fix) → run `49890241969` merah di Windows
+  + macOS: `tests/test-memory-remember-m73.mjs` — assertion "regresi: evolve
+  terdeteksi konflik key sama → updates + superseded: note lama harus
+  superseded" (expected is_latest=0, got 1). AKAR: `detectConflicts` butuh
+  keyword overlap ≥ 2, kasus nyata (1 keyword) ga pernah terdeteksi — bug
+  logika (bukan Windows-specific). Fix di `43da016`: `shared >= 1 || title sama`.
+- Commit `ed5687b` (SETELAH fix): Windows node 22/24/26 = success, log
+  "1825 pass, 0 fail | 117 file" — nol file gagal. Run itu tetap "failure"
+  overall karena 3 job macOS `cancelled` = "runner not acquired" (infra
+  GitHub, bukan kode).
+- Dedupe trigger: `concurrency: group: ci-${{ github.sha }}` +
+  `cancel-in-progress: true`. Push ke main DAN master dari commit sama →
+  group sama → run kedua membatalkan run pertama. 1 matrix per commit.
+  Diverifikasi: commit `f703caa` → 2 run, 1 cancelled + 1 jalan.
 - Auto-forget: episode expired di-purge saat evolve pass; noise filter.
 
 ### WS-2 — TUI v2 (fondasi visual)
