@@ -1,0 +1,23 @@
+NOTICE
+======
+
+Porsi yang diadaptasi dari Qwen Code (https://github.com/QwenLM/qwen-code)
+Berlisensi Apache License 2.0 — Copyright 2025 Google LLC.
+
+Berkas yang berisi adaptasi:
+  src/renderer/SelectionList.tsx
+    Dari: packages/cli/src/ui/components/shared/BaseSelectionList.tsx
+          packages/cli/src/ui/components/shared/DescriptiveRadioButtonSelect.tsx
+  src/renderer/ModelPicker.tsx
+    Dari: packages/cli/src/ui/components/ModelDialog.tsx
+
+Adaptasi mencakup: list radio bernomor, window scrolling, numeric
+quick-select, detail panel (Modality / Context Window / Base URL / API Key),
+dan perhitungan tinggi dialog (MODEL_DIALOG_FIXED_ROWS).
+
+Perubahan dari sumber asli:
+  - Keyboard ditangani useInput (Ink) alih-alih useKeypress.
+  - Mouse tracking / RowMouseController dihilangkan.
+  - Katalog model berasal dari provider KIAN (live API + config lokal),
+    bukan dari auth type Qwen.
+  - Model yang masuk blacklist tidak pernah ditampilkan.

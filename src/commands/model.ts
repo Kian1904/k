@@ -102,7 +102,12 @@ async function pickModelInteractively(): Promise<void> {
     },
   );
 
-  shell.api.openPicker(items, 'Pilih model');
+  shell.api.setState({
+    providerMeta: Object.fromEntries(
+      catalogs.map((c) => [c.provider, { baseUrl: c.baseUrl, hasKey: c.hasKey }]),
+    ),
+  });
+  shell.api.openPicker(items, 'Select Model');
 }
 
 export async function handleModel(arg?: string): Promise<void> {

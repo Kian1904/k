@@ -12,6 +12,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Box, Text, useInput, useApp, render as inkRender, useStdout } from 'ink';
 import { Trace, type TraceStep } from './Trace.tsx';
 import { StatusBar } from './StatusBar.tsx';
+import { DescriptiveRadioButtonSelect, type DescriptiveRadioSelectItem } from './SelectionList.tsx';
 import { Spinner } from './Spinner.tsx';
 import { Sidebar, type SidebarState } from './Sidebar.tsx';
 import { PulseLine } from './PulseLine.tsx';
@@ -48,6 +49,8 @@ export interface ShellState {
   cwd?: string;
   /** M80i — model yang lagi dipakai (untuk tanda "← dipakai" di picker). */
   currentModel?: string | null;
+  /** M80i — meta provider untuk detail panel picker (baseUrl, hasKey). */
+  providerMeta?: Record<string, { baseUrl?: string; hasKey?: boolean }>;
   /** M80i — mode picker model (TUI yang sama, bukan Ink instance kedua). */
   picker?: {
     items: Array<{ id: string; provider: string; free?: boolean; contextLength?: number }>;
@@ -129,6 +132,8 @@ export function Shell({
   const nextId = useRef(1);
   const traceId = useRef(1);
   const streamBuf = useRef('');
+  // M80i — buffer input numerik untuk quick-select (pola Qwen numberInputRef).
+  const numBuf = useRef<{ buf: string; at: number }>({ buf: '', at: 0 });
 
   // Expose API ke caller (repl.js) — biar bisa push output dari luar.
   useEffect(() => {
@@ -270,6 +275,21 @@ export function Shell({
         );
         return;
       }
+      // M80i — numeric quick-select (pola Qwen useSelectionList): ketik "3"
+      // → cursor pindah ke item ke-3. Multi-digit: ketik cepat berurutan.
+      if (/^[0-9]$/.test(ch) && !key.ctrl && !key.meta) {
+        const now = Date.now();
+        const prev = numBuf.current;
+        const buf = now - prev.at < 700 ? prev.buf + ch : ch;
+        numBuf.current = { buf, at: now };
+        const target = Number.parseInt(buf, 10) - 1;
+        if (target >= 0 && target < filtered.length) {
+          setState((s) =>
+            s.picker ? { ...s, picker: { ...s.picker, cursor: target } } : s,
+          );
+        }
+        return;
+      }
       if (ch && !key.ctrl && !key.meta && ch !== ' ') {
         setState((s) =>
           s.picker ? { ...s, picker: { ...s.picker, filter: s.picker.filter + ch, cursor: 0 } } : s,
@@ -312,6 +332,7 @@ export function Shell({
 
   const { stdout } = useStdout();
   const termWidth = stdout?.columns ?? 80;
+  const termHeight = stdout?.rows ?? undefined;
   const isDesktop = termWidth >= DESKTOP_MIN_WIDTH;
   const sidebarWidth = 28;
 
@@ -321,6 +342,8 @@ export function Shell({
       picker={state.picker}
       currentProvider={state.provider}
       currentModel={state.currentModel}
+      providerMeta={state.providerMeta}
+      availableHeight={termHeight}
     />
   ) : (
     <>
@@ -456,18 +479,51 @@ export interface StartShellResult {
  * kita pakai proxy yang antre panggilan sampai api asli siap — biar caller
  * bisa langsung pushLine tanpa nunggu.
  */
+/** Baris detail: label rata kiri 16 kolom + nilai (pola Qwen DetailRow). */
+function DetailRow({ label, value }: { label: string; value: React.ReactNode }): React.ReactElement {
+  return (
+    <Box>
+      <Box minWidth={16} flexShrink={0}>
+        <Text color="gray">{label}:</Text>
+      </Box>
+      <Box flexGrow={1} flexDirection="row" flexWrap="wrap">
+        <Text>{value}</Text>
+      </Box>
+    </Box>
+  );
+}
+
+interface ShellPickerItem {
+  id: string;
+  provider: string;
+  free?: boolean;
+  contextLength?: number;
+}
+
+const MAX_MODEL_ITEMS_TO_SHOW = 10;
+// Dialog chrome (pola Qwen MODEL_DIALOG_FIXED_ROWS): border (2) + padding (2)
+// + title (1) + hint (1) + gap (1) + detail panel (~5) + footer (2).
+const MODEL_DIALOG_FIXED_ROWS = 14;
+
 /**
- * M80i — Panel picker model. Tampil di area output (ganti chat), gaya Qwen Code:
- * judul, filter, daftar model dengan cursor, dan hint navigasi.
+ * M80i — Panel picker model (pola Qwen Code ModelDialog).
+ *
+ * List radio bernomor + detail panel (Modality / Context Window / Base URL /
+ * API Key). Cursor & filter dikendalikan Shell (mode picker) — panel ini
+ * presentasi murni supaya ga rebut stdin.
  */
 function ModelPickerPanel({
   picker,
   currentProvider,
   currentModel,
+  providerMeta,
+  availableHeight,
 }: {
   picker: NonNullable<ShellState['picker']>;
   currentProvider?: string | null;
   currentModel?: string | null;
+  providerMeta?: Record<string, { baseUrl?: string; hasKey?: boolean }>;
+  availableHeight?: number;
 }): React.ReactElement {
   const q = picker.filter.trim().toLowerCase();
   const filtered = q
@@ -477,46 +533,99 @@ function ModelPickerPanel({
       )
     : picker.items;
   const cur = Math.min(picker.cursor, Math.max(0, filtered.length - 1));
-  const start = Math.max(0, Math.min(cur - 4, filtered.length - 10));
-  const visible = filtered.slice(start, start + 10);
+  const highlighted = filtered[cur] ?? null;
+
+  const options: Array<DescriptiveRadioSelectItem<ShellPickerItem>> = filtered.map((m) => ({
+    key: `${m.provider}:${m.id}`,
+    value: m,
+    title: (
+      <Text>
+        <Text color="gray">{m.provider.padEnd(11)}</Text>
+        {m.id}
+        {m.free ? <Text color="green"> [free]</Text> : null}
+        {m.provider === currentProvider && m.id === currentModel ? (
+          <Text color="green"> ← dipakai</Text>
+        ) : null}
+      </Text>
+    ),
+    // Deskripsi hanya kalau ada data (Qwen: MODEL_OPTION_ROW_HEIGHT 1 vs 2 —
+    // item tanpa deskripsi cuma 1 baris, hemat tinggi terminal).
+    description: m.contextLength ? (
+      <Text color="gray">{`${m.contextLength.toLocaleString('en-US')} tokens`}</Text>
+    ) : (
+      ''
+    ),
+  }));
+
+  const meta = highlighted ? providerMeta?.[highlighted.provider] : undefined;
+
+  // Batasi tinggi: pola Qwen MODEL_DIALOG_FIXED_ROWS. Dialog pendek → detail
+  // panel disembunyikan (compact) + jumlah item dikecilkan.
+  const hasDescriptions = options.some((o) => {
+    const d = o.description;
+    return typeof d === 'string' ? d.trim().length > 0 : d != null;
+  });
+  const rowHeight = hasDescriptions ? 2 : 1;
+  const compactDialog =
+    availableHeight !== undefined &&
+    availableHeight < MODEL_DIALOG_FIXED_ROWS + rowHeight;
+  const fixedRows = MODEL_DIALOG_FIXED_ROWS - (compactDialog ? 8 : 0);
+  const maxItemsToShow =
+    availableHeight === undefined
+      ? MAX_MODEL_ITEMS_TO_SHOW
+      : Math.max(
+          1,
+          Math.min(
+            MAX_MODEL_ITEMS_TO_SHOW,
+            Math.floor((availableHeight - fixedRows) / rowHeight),
+          ),
+        );
 
   return (
     <Box flexDirection="column" paddingX={1}>
-      <Box>
-        <Text bold color="cyan">
-          {picker.title ?? 'Pilih model'}
-        </Text>
-        <Text color="gray">
-          {' '}
-          — {filtered.length} model
-          {q ? ` (filter: ${picker.filter})` : ''}
-        </Text>
-      </Box>
-      <Text color="gray">
-        ↑↓/PgUp PgDn gerak · Enter pilih · Esc batal · ketik buat filter
+      <Text bold>Select Model</Text>
+      <Text color="gray" wrap="truncate">
+        {filtered.length} model tersedia. ↑↓ gerak · Enter pilih · Esc batal · ketik buat filter
       </Text>
-      <Box flexDirection="column" marginTop={1}>
-        {visible.map((m, i) => {
-          const realIdx = start + i;
-          const active = realIdx === cur;
-          const isCur = m.provider === currentProvider && m.id === currentModel;
-          return (
-            <Text key={`${m.provider}:${m.id}`} color={active ? 'cyan' : undefined}>
-              {active ? '❯ ' : '  '}
-              <Text color="gray">{m.provider.padEnd(11)}</Text>
-              {m.id}
-              {m.free ? <Text color="green"> [free]</Text> : null}
-              {m.contextLength ? (
-                <Text color="gray"> {Math.round(m.contextLength / 1000)}k ctx</Text>
-              ) : null}
-              {isCur ? <Text color="green"> ← dipakai</Text> : null}
-            </Text>
-          );
-        })}
-        {filtered.length === 0 ? (
-          <Text color="yellow">Tidak ada model yang cocok dengan filter.</Text>
-        ) : null}
+      <Box marginTop={1} flexDirection="column">
+        <DescriptiveRadioButtonSelect<ShellPickerItem>
+          key={picker.filter}
+          isFocused={true}
+          items={options}
+          initialIndex={cur}
+          controlledIndex={cur}
+          showNumbers={true}
+          maxItemsToShow={maxItemsToShow}
+          onSelect={() => {}}
+          onHighlight={() => {}}
+        />
       </Box>
+      {highlighted && !compactDialog ? (
+        <Box marginTop={1} flexDirection="column">
+          <Box
+            borderStyle="single"
+            borderTop
+            borderBottom={false}
+            borderLeft={false}
+            borderRight={false}
+            borderColor="gray"
+          />
+          <DetailRow label="Modality" value="text" />
+          <DetailRow
+            label="Context Window"
+            value={
+              highlighted.contextLength
+                ? `${highlighted.contextLength.toLocaleString('en-US')} tokens`
+                : '(unknown)'
+            }
+          />
+          <DetailRow label="Base URL" value={meta?.baseUrl ?? '(default)'} />
+          <DetailRow label="API Key" value={meta?.hasKey ? '(set)' : '(not set)'} />
+        </Box>
+      ) : null}
+      {filtered.length === 0 ? (
+        <Text color="yellow">Tidak ada model yang cocok dengan filter.</Text>
+      ) : null}
     </Box>
   );
 }
