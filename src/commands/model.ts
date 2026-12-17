@@ -18,16 +18,11 @@ import { print, printList } from '../ui.js';
  * user), tampilkan di Ink, simpan pilihan ke config.local.yaml, lalu balik.
  */
 async function pickModelInteractively(): Promise<void> {
-  const isTTY = Boolean(process.stdout.isTTY);
-  if (!isTTY) {
-    print('warn', 'Mode interaktif butuh TTY. Di non-TTY, pakai: /model <provider> lalu set model manual.');
-    return;
-  }
-
   const { loadProviders } = await import('../providers-registry.ts');
   const { buildCatalog } = await import('../core/model-catalog.ts');
+  const { getActiveShell } = await import('../core/active-shell.ts');
   const { writeRoutingConfig, readRoutingConfig } = await import('../config-store.ts');
-  const { getModelPrimary } = await import('../providers.ts');
+  const { getModelPrimary, PROVIDER_NAMES } = await import('../providers.ts');
 
   const providers = loadProviders();
   print('info', 'Mengambil daftar model…');
@@ -41,68 +36,73 @@ async function pickModelInteractively(): Promise<void> {
     })),
   );
 
-  const total = catalogs.reduce((n, c) => n + c.models.length, 0);
-  if (total === 0) {
+  const items = catalogs.flatMap((c) =>
+    c.models.map((m) => ({
+      id: m.id,
+      provider: c.provider,
+      free: m.free,
+      contextLength: m.contextLength,
+    })),
+  );
+
+  if (items.length === 0) {
     print('warn', 'Ga ada model yang bisa ditampilkan. Cek API key / koneksi provider.');
     return;
   }
   for (const c of catalogs) {
-    if (c.liveError) print('warn', `Katalog live ${c.provider} gagal (${c.liveError}) — pakai model tersimpan.`);
+    if (c.liveError) {
+      print('warn', `Katalog live ${c.provider} gagal (${c.liveError}) — pakai model tersimpan.`);
+    }
   }
 
-  // Jalankan picker di Ink instance terpisah.
-  const React = (await import('react')).default;
-  const { render } = await import('ink');
-  const { ModelPicker } = await import('../renderer/ModelPicker.tsx');
+  const shell = getActiveShell();
+  if (!shell) {
+    // Tanpa TUI: daftar teks + instruksi manual.
+    print('model', `Total ${items.length} model:`);
+    for (const c of catalogs) {
+      print('info', `${c.provider}: ${c.models.map((m) => m.id).join(', ')}`);
+    }
+    print('info', 'Set manual: /model <provider> <model-id>');
+    return;
+  }
 
   const currentProvider = getModelPrimary();
   const currentModel = providers.find((p) => p.name === currentProvider)?.model ?? null;
 
-  const chosen = await new Promise<ModelEntryChoice | null>((resolve) => {
-    const inst = render(
-      React.createElement(ModelPicker, {
-        catalogs,
-        currentProvider,
-        currentModel,
-        onSelect: (m: ModelEntry) => {
-          resolve({ provider: m.provider, id: m.id });
-          inst.unmount();
-        },
-        onCancel: () => {
-          resolve(null);
-          inst.unmount();
-        },
-      }),
-      { exitOnCtrlC: false },
-    );
-  });
+  // Picker: mode DI DALAM TUI yang sama. onSelect/onCancel di-wire lewat
+  // callback global yang Shell punya (lihat repl.js startShell).
+  const { registerPickerHandler } = await import('../core/picker-handler.ts');
+  registerPickerHandler(
+    (picked) => {
+      const cfg = readRoutingConfig();
+      const cascade = cfg?.cascade?.length ? cfg.cascade : [picked.provider];
+      const nextCascade = [
+        picked.provider,
+        ...cascade.filter((c) => c !== picked.provider),
+      ];
+      writeRoutingConfig({
+        primary: picked.provider,
+        cascade: nextCascade,
+        models: { [picked.provider]: picked.id },
+      });
+      const label =
+        PROVIDER_NAMES.find((p) => p.key === picked.provider)?.label ?? picked.provider;
+      shell.api.setState({
+        model: `${label} · ${picked.id}`,
+        provider: picked.provider,
+        currentModel: picked.id,
+      });
+      shell.api.closePicker();
+      print('model', `Model diset: ${picked.id}`);
+      print('model', `Provider: ${picked.provider} (primary)`);
+    },
+    () => {
+      shell.api.closePicker();
+      print('info', 'Batal — model ga diubah.');
+    },
+  );
 
-  if (!chosen) {
-    print('info', 'Batal — model ga diubah.');
-    return;
-  }
-
-  // Simpan: primary provider + model per provider.
-  const cfg = readRoutingConfig();
-  const cascade = cfg?.cascade?.length ? cfg.cascade : [chosen.provider];
-  const nextCascade = [chosen.provider, ...cascade.filter((c) => c !== chosen.provider)];
-  writeRoutingConfig({
-    primary: chosen.provider,
-    cascade: nextCascade,
-    models: { [chosen.provider]: chosen.id },
-  });
-
-  print('model', `Model diset: ${chosen.id}`);
-  print('model', `Provider: ${chosen.provider} (primary)`);
-  print('info', 'Tersimpan permanen di config.local.yaml.');
-
-  // Update bar status kalau shell jalan.
-  try {
-    const repl = (await import('../repl.js')) as { updateModelLabel?: (l: string) => void };
-    const { PROVIDER_NAMES } = await import('../providers.ts');
-    const label = PROVIDER_NAMES.find((p) => p.key === chosen.provider)?.label ?? chosen.provider;
-    repl.updateModelLabel?.(`${label} · ${chosen.id}`);
-  } catch { /* shell belum aktif */ }
+  shell.api.openPicker(items, 'Pilih model');
 }
 
 export async function handleModel(arg?: string): Promise<void> {

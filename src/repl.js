@@ -14,6 +14,7 @@ import { readEnv } from './env.js';
 import { classifyIntent } from './intent.js';
 import { readFileSafe, loadAgentMd } from './utils/fs.js';
 import { handleModel } from './commands/model.ts';
+import { setActiveShell } from './core/active-shell.ts';
 import { handleMemory } from './commands/memory.ts';
 import { handleUsage } from './commands/usage.ts';
 import { handleConnect } from './commands/connect.ts';
@@ -59,6 +60,9 @@ async function startREPL() {
   let shell = null;
   let shellInputResolve = null;
   let shellInputQueue = [];
+  // M80i — shell instance global, biar /model pick bisa buka picker di TUI
+  // yang sama (bikin Ink instance kedua = rebut stdin = picker ga tampil).
+  setActiveShell(shell);
 
   if (useInkShell) {
     const { startShell } = await import('./renderer/Shell.tsx');
@@ -86,6 +90,7 @@ async function startREPL() {
       },
       () => { process.exit(0); },
     );
+    setActiveShell(shell);
     // Redirect semua output UI ke shell
     setUiSink((kind, text) => shell.api.pushLine({ kind, text }));
     // M80h: streaming reply → state.streaming shell (bukan stdout mentah).
@@ -131,16 +136,29 @@ async function startREPL() {
   const agentMd = loadAgentMd();
   const currentModel = getModelPrimary();
   // M80: fallback = provider pertama yang aktif, BUKAN label xkiro hardcoded.
-  const modelLabel = currentModel
+  const providerLabel = currentModel
     ? (PROVIDER_NAMES.find(p => p.key === currentModel)?.label || currentModel)
     : (PROVIDER_NAMES[0]?.label ?? '(belum ada provider)');
+  // M80i — model id yang lagi dipakai (untuk tanda "← dipakai" di picker).
+  let currentModelId = null;
+  try {
+    const { loadProviders } = await import('./providers-registry.ts');
+    currentModelId = loadProviders().find(p => p.name === currentModel)?.model ?? null;
+  } catch { /* registry ga siap */ }
+  const modelLabel = currentModelId
+    ? `${providerLabel} · ${currentModelId}`
+    : providerLabel;
 
   const agentList = listAgents();
   banner('0.2.0', modelLabel, agentList.length, availableTools.length);
 
   // M58: update header shell dengan info model yang sebenarnya
   if (shell) {
-    shell.api.setState({ model: modelLabel, mode: approvalMode });
+    shell.api.setState({
+      model: modelLabel,
+      mode: approvalMode,
+      currentModel: currentModelId ?? null,
+    });
   }
 
   if (availableTools.length > 0) {

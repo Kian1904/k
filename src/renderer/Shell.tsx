@@ -46,6 +46,15 @@ export interface ShellState {
   sidebar?: SidebarState;
   /** M69 — cwd buat PulseLine/WarpBar (dipendekkan otomatis ~). */
   cwd?: string;
+  /** M80i — model yang lagi dipakai (untuk tanda "← dipakai" di picker). */
+  currentModel?: string | null;
+  /** M80i — mode picker model (TUI yang sama, bukan Ink instance kedua). */
+  picker?: {
+    items: Array<{ id: string; provider: string; free?: boolean; contextLength?: number }>;
+    cursor: number;
+    filter: string;
+    title?: string;
+  } | null;
 }
 
 export interface ShellApi {
@@ -63,6 +72,12 @@ export interface ShellApi {
   /** M68 — finalisasi streaming buffer jadi line assistant biasa. */
   endStream(): void;
   waitUntilExit(): Promise<void>;
+  /** M80i — buka picker model (mode di dalam TUI yang sama). */
+  openPicker(items: Array<{ id: string; provider: string; free?: boolean; contextLength?: number }>, title?: string): void;
+  /** M80i — update state picker (cursor/filter). */
+  setPicker(patch: { cursor?: number; filter?: string }): void;
+  /** M80i — tutup picker, kembali ke layar utama. */
+  closePicker(): void;
 }
 
 const KIND_COLOR: Record<string, string> = {
@@ -95,11 +110,17 @@ export function Shell({
   onSubmit,
   onExit,
   apiRef,
+  onPickerSelect,
+  onPickerCancel,
 }: {
   initialState: ShellState;
   onSubmit: (input: string) => void;
   onExit: () => void;
   apiRef: { current: ShellApi | null };
+  /** M80i — model dipilih di picker (TUI yang sama). */
+  onPickerSelect?: (item: { id: string; provider: string }) => void;
+  /** M80i — picker dibatalkan (Esc). */
+  onPickerCancel?: () => void;
 }): React.ReactElement {
   const [state, setState] = useState<ShellState>(initialState);
   const [input, setInput] = useState('');
@@ -160,12 +181,103 @@ export function Shell({
           };
         });
       },
+      openPicker(items, title) {
+        setState((s) => ({
+          ...s,
+          picker: { items, cursor: 0, filter: '', title: title ?? 'Pilih model' },
+          lines: [],
+        }));
+      },
+      setPicker(patch) {
+        setState((s) =>
+          s.picker
+            ? { ...s, picker: { ...s.picker, ...patch } }
+            : s,
+        );
+      },
+      closePicker() {
+        setState((s) => ({ ...s, picker: null }));
+      },
       waitUntilExit: () => Promise.resolve(),
     };
     return () => { apiRef.current = null; };
   }, [apiRef]);
 
   useInput((ch, key) => {
+    // M80i — MODE PICKER: keyboard diarahkan ke picker (↑↓, Enter, Esc, filter).
+    // Priority di atas busy: picker harus tetap bisa dipakai.
+    if (state.picker) {
+      const p = state.picker;
+      const filtered = p.filter.trim()
+        ? p.items.filter(
+            (m) =>
+              m.id.toLowerCase().includes(p.filter.trim().toLowerCase()) ||
+              m.provider.toLowerCase().includes(p.filter.trim().toLowerCase()),
+          )
+        : p.items;
+      const cur = Math.min(p.cursor, Math.max(0, filtered.length - 1));
+
+      if (key.escape) {
+        // M80i: teruskan ke handler (command /model pick).
+        void import('../core/picker-handler.ts').then((m) => m.pickerCancel());
+        onPickerCancel?.();
+        return;
+      }
+      if (key.return) {
+        const picked = filtered[cur];
+        if (picked) {
+          void import('../core/picker-handler.ts').then((m) =>
+            m.pickerSelect({ id: picked.id, provider: picked.provider }),
+          );
+          onPickerSelect?.(picked);
+        } else {
+          void import('../core/picker-handler.ts').then((m) => m.pickerCancel());
+          onPickerCancel?.();
+        }
+        return;
+      }
+      if (key.upArrow || (key.ctrl && ch === 'p')) {
+        setState((s) =>
+          s.picker ? { ...s, picker: { ...s.picker, cursor: Math.max(0, cur - 1) } } : s,
+        );
+        return;
+      }
+      if (key.downArrow || (key.ctrl && ch === 'n')) {
+        setState((s) =>
+          s.picker
+            ? { ...s, picker: { ...s.picker, cursor: Math.min(filtered.length - 1, cur + 1) } }
+            : s,
+        );
+        return;
+      }
+      if (key.pageUp) {
+        setState((s) =>
+          s.picker ? { ...s, picker: { ...s.picker, cursor: Math.max(0, cur - 5) } } : s,
+        );
+        return;
+      }
+      if (key.pageDown) {
+        setState((s) =>
+          s.picker
+            ? { ...s, picker: { ...s.picker, cursor: Math.min(filtered.length - 1, cur + 5) } }
+            : s,
+        );
+        return;
+      }
+      if (key.backspace || key.delete) {
+        setState((s) =>
+          s.picker ? { ...s, picker: { ...s.picker, filter: s.picker.filter.slice(0, -1) } } : s,
+        );
+        return;
+      }
+      if (ch && !key.ctrl && !key.meta && ch !== ' ') {
+        setState((s) =>
+          s.picker ? { ...s, picker: { ...s.picker, filter: s.picker.filter + ch, cursor: 0 } } : s,
+        );
+      }
+      return;
+    }
+
     if (state.busy) return; // input dikunci saat agent kerja
 
     if (key.return) {
@@ -204,7 +316,13 @@ export function Shell({
   const sidebarWidth = 28;
 
   const visible = state.lines.slice(-MAX_LINES);
-  const mainContent = (
+  const mainContent = state.picker ? (
+    <ModelPickerPanel
+      picker={state.picker}
+      currentProvider={state.provider}
+      currentModel={state.currentModel}
+    />
+  ) : (
     <>
       {/* Output area */}
       <Box flexDirection="column" paddingX={1} minHeight={6}>
@@ -338,11 +456,78 @@ export interface StartShellResult {
  * kita pakai proxy yang antre panggilan sampai api asli siap — biar caller
  * bisa langsung pushLine tanpa nunggu.
  */
+/**
+ * M80i — Panel picker model. Tampil di area output (ganti chat), gaya Qwen Code:
+ * judul, filter, daftar model dengan cursor, dan hint navigasi.
+ */
+function ModelPickerPanel({
+  picker,
+  currentProvider,
+  currentModel,
+}: {
+  picker: NonNullable<ShellState['picker']>;
+  currentProvider?: string | null;
+  currentModel?: string | null;
+}): React.ReactElement {
+  const q = picker.filter.trim().toLowerCase();
+  const filtered = q
+    ? picker.items.filter(
+        (m) =>
+          m.id.toLowerCase().includes(q) || m.provider.toLowerCase().includes(q),
+      )
+    : picker.items;
+  const cur = Math.min(picker.cursor, Math.max(0, filtered.length - 1));
+  const start = Math.max(0, Math.min(cur - 4, filtered.length - 10));
+  const visible = filtered.slice(start, start + 10);
+
+  return (
+    <Box flexDirection="column" paddingX={1}>
+      <Box>
+        <Text bold color="cyan">
+          {picker.title ?? 'Pilih model'}
+        </Text>
+        <Text color="gray">
+          {' '}
+          — {filtered.length} model
+          {q ? ` (filter: ${picker.filter})` : ''}
+        </Text>
+      </Box>
+      <Text color="gray">
+        ↑↓/PgUp PgDn gerak · Enter pilih · Esc batal · ketik buat filter
+      </Text>
+      <Box flexDirection="column" marginTop={1}>
+        {visible.map((m, i) => {
+          const realIdx = start + i;
+          const active = realIdx === cur;
+          const isCur = m.provider === currentProvider && m.id === currentModel;
+          return (
+            <Text key={`${m.provider}:${m.id}`} color={active ? 'cyan' : undefined}>
+              {active ? '❯ ' : '  '}
+              <Text color="gray">{m.provider.padEnd(11)}</Text>
+              {m.id}
+              {m.free ? <Text color="green"> [free]</Text> : null}
+              {m.contextLength ? (
+                <Text color="gray"> {Math.round(m.contextLength / 1000)}k ctx</Text>
+              ) : null}
+              {isCur ? <Text color="green"> ← dipakai</Text> : null}
+            </Text>
+          );
+        })}
+        {filtered.length === 0 ? (
+          <Text color="yellow">Tidak ada model yang cocok dengan filter.</Text>
+        ) : null}
+      </Box>
+    </Box>
+  );
+}
+
 export function startShell(
   initialState: ShellState,
   onSubmit: (input: string) => void,
   onExit: () => void,
   renderImpl?: (node: React.ReactElement) => any,
+  onPickerSelect?: (item: { id: string; provider: string }) => void,
+  onPickerCancel?: () => void,
 ): StartShellResult {
   const apiRef: { current: ShellApi | null } = { current: null };
   const queue: Array<(api: ShellApi) => void> = [];
@@ -357,12 +542,22 @@ export function startShell(
     updateTrace: (id, patch) => apiRef.current ? apiRef.current.updateTrace(id, patch) : queue.push((a) => a.updateTrace(id, patch)),
     streamChunk: (text) => apiRef.current ? apiRef.current.streamChunk(text) : queue.push((a) => a.streamChunk(text)),
     endStream: () => apiRef.current ? apiRef.current.endStream() : queue.push((a) => a.endStream()),
+    openPicker: (items, title) => apiRef.current ? apiRef.current.openPicker(items, title) : queue.push((a) => a.openPicker(items, title)),
+    setPicker: (patch) => apiRef.current ? apiRef.current.setPicker(patch) : queue.push((a) => a.setPicker(patch)),
+    closePicker: () => apiRef.current ? apiRef.current.closePicker() : queue.push((a) => a.closePicker()),
     waitUntilExit: () => Promise.resolve(),
   };
 
   const doRender = renderImpl || inkRender;
   const instance = doRender(
-    <Shell initialState={initialState} onSubmit={onSubmit} onExit={onExit} apiRef={apiRef} />,
+    <Shell
+      initialState={initialState}
+      onSubmit={onSubmit}
+      onExit={onExit}
+      apiRef={apiRef}
+      onPickerSelect={onPickerSelect}
+      onPickerCancel={onPickerCancel}
+    />,
   );
 
   // Flush antrean begitu api asli siap (setelah render pertama).
