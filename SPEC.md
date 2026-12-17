@@ -124,6 +124,14 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   `cancel-in-progress: true`. Push ke main DAN master dari commit sama →
   group sama → run kedua membatalkan run pertama. 1 matrix per commit.
   Diverifikasi: commit `f703caa` → 2 run, 1 cancelled + 1 jalan.
+- Fix smoke step (M77): `index.js` ga tanganin `--help` → boot REPL → di CI
+  (stdin bukan TTY) REPL quit → `Boot failed: readline was closed` → exit 1.
+  Sekarang `--help`/`--version` keluar langsung, tanpa REPL. 4 test baru.
+  Catatan: `##[error]Process completed with exit code 1` di log BUKAN berarti
+  job gagal — smoke step punya `continue-on-error: true`; cek
+  `gh run view --json jobs` untuk conclusion sebenarnya.
+- M78: `actions/checkout@v4` → `@v7`, `actions/setup-node@v4` → `@v7` (v4
+  masih target Node 20 yang deprecated). Commit `ea5c0b4`.
 - Auto-forget: episode expired di-purge saat evolve pass; noise filter.
 
 ### WS-2 — TUI v2 (fondasi visual)
