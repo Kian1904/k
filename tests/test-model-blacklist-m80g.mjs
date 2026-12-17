@@ -74,8 +74,8 @@ async function main() {
     await import('dotenv/config');
     const { loadProviders } = await import('../src/providers-registry.ts');
     const { patterns } = (await import('../src/core/model-blacklist.ts')).readBlacklistConfig();
+    // Environment-independent: di CI ga ada .env → 0 provider aktif (valid).
     const active = loadProviders().filter((p) => p.active);
-    assert.ok(active.length > 0, 'minimal ada provider aktif');
     for (const p of active) {
       assert.equal(
         isBlacklisted(p.model, patterns),
