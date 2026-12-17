@@ -872,21 +872,23 @@ function updateCtxIndicator(threadId) {
 
 
 // M80 — update label model di shell status bar + prompt, dipanggil /model.
+// M80c: WarpBar render `provider || model` — kalau cuma `model` yang di-push,
+// prompt keliatan stuck. Update KEDUANYA biar semua bar konsisten.
 function updateModelLabel(label) {
-  if (shell && label) shell.api.setState({ model: label });
+  if (!shell || !label) return;
+  shell.api.setState({ model: label, provider: label });
 }
 // M80b — hook failover: provider yang benar-benar menjawab → bar real-time.
 function wireProviderHook() {
   import('./providers.ts').then(({ onActiveProviderChange, getModelPrimary, PROVIDER_NAMES }) => {
     onActiveProviderChange.fn = (label) => {
       if (!shell) return;
-      if (label) shell.api.setState({ model: label });
+      if (label) shell.api.setState({ model: label, provider: label });
       else {
         // semua provider gagal → tampilkan primary lagi
         const cur = getModelPrimary();
-        shell.api.setState({
-          model: PROVIDER_NAMES.find((p) => p.key === cur)?.label ?? cur ?? '(provider gagal)',
-        });
+        const lbl = PROVIDER_NAMES.find((p) => p.key === cur)?.label ?? cur ?? '(provider gagal)';
+        shell.api.setState({ model: lbl, provider: lbl });
       }
     };
   }).catch(() => {});
