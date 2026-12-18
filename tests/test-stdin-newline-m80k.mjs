@@ -1,7 +1,7 @@
 /**
  * test-stdin-newline-m80k.mjs — M80k: Enter harus works di Termux/Android.
  *
- * BUG: Ink's parse-keypress cuma认 CR sebagai 'return'.
+ * BUG: Ink's parse-keypress cuma mengenali CR sebagai 'return'.
  *   - LF   → ink parse jadi 'enter'  → key.return false → Enter ga fires
  *   - CRLF → ink parse jadi string KOSONG → Enter ga fires
  * Termux on-screen keyboard kirim LF/CRLF → prompt ga submit,

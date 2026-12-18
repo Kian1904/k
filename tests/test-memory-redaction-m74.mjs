@@ -110,7 +110,7 @@ async function main() {
   });
 
   await test('resolver: vault kosong (override kosong) → lokal', async () => {
-    // K_MEMORY_VAULT kosong → fallback ke config.yaml. Test ini。相反 arah:
+    // K_MEMORY_VAULT kosong → fallback ke config.yaml. Test ini memakai arah berlawanan:
     // pastikan env override yang valid dipakai, dan vault DARI CONFIG tetap
     // jadi target 'vault' kalau konten aman.
     const prev = process.env.K_MEMORY_VAULT;

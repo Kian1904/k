@@ -680,9 +680,9 @@ export function startShell(
   };
 
   const doRender = renderImpl || inkRender;
-  // M80k — normalisasi newline di stdin. Ink parser cuma认 `\r` sebagai
-  // 'return'; Termux on-screen keyboard kirim `\n`/`\r\n` → Enter ga
-  // pernah fires (prompt ga submit, `/model pick` ga jalan).
+  // M80k — normalisasi newline di stdin. Ink parser cuma mengenali `\r`
+  // sebagai 'return'; Termux on-screen keyboard kirim `\n`/`\r\n` → Enter
+  // ga pernah fires (prompt ga submit, `/model pick` ga jalan).
   const { stream: normalizedStdin } = createNormalizedStdin();
   const instance = doRender(
     <Shell
