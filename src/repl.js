@@ -912,7 +912,10 @@ function updateCtxIndicator(threadId) {
 // prompt keliatan stuck. Update KEDUANYA biar semua bar konsisten.
 function updateModelLabel(label) {
   if (!shell || !label) return;
-  shell.api.setState({ model: label, provider: label });
+  // Label = "PROVIDER (key) · model-id". Provider key diambil dari label
+  // supaya state.provider tetap machine-readable (dipakai picker "← dipakai").
+  const providerKey = label.match(/\(([^)]+)\)/)?.[1] ?? '';
+  shell.api.setState({ model: label, provider: providerKey || label });
 }
 
 // M80e — label "bar": primary selalu tampil; kalau provider yang AKTIF

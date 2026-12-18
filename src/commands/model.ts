@@ -147,9 +147,14 @@ export async function handleModel(arg?: string): Promise<void> {
   setModelPrimary(chosen.key);
   // M80: bar status (Shell + PulseLine) harus ikut — sebelumnya stuck di
   // provider lama karena state shell ga pernah di-update setelah /model.
+  // M80l: label harus include model id — label doang ("GROQ (groq)") bikin
+  // bar keliatan belum ke-update padahal provider udah ganti.
   try {
+    const { loadProviders } = await import('../providers-registry.ts');
+    const modelId = loadProviders().find((p) => p.name === chosen.key)?.model ?? '';
+    const fullLabel = modelId ? `${chosen.label} · ${modelId}` : chosen.label;
     const repl = await import('../repl.js') as { updateModelLabel?: (label: string) => void };
-    repl.updateModelLabel?.(chosen.label);
+    repl.updateModelLabel?.(fullLabel);
   } catch { /* shell belum aktif / REPL lama */ }
   // M70: persist ke config.yaml biar pilihan kebawa antar sesi (bukan cuma runtime).
   try {

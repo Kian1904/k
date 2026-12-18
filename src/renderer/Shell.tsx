@@ -13,6 +13,7 @@ import { Box, Text, useInput, useApp, render as inkRender, useStdout } from 'ink
 import { Trace, type TraceStep } from './Trace.tsx';
 import { StatusBar } from './StatusBar.tsx';
 import { DescriptiveRadioButtonSelect, type DescriptiveRadioSelectItem } from './SelectionList.tsx';
+import { createNormalizedStdin } from '../core/stdin-normalize.ts';
 import { Spinner } from './Spinner.tsx';
 import { Sidebar, type SidebarState } from './Sidebar.tsx';
 import { PulseLine } from './PulseLine.tsx';
@@ -228,7 +229,7 @@ export function Shell({
         onPickerCancel?.();
         return;
       }
-      if (key.return) {
+      if (isEnterKey(key as { return?: boolean; name?: string })) {
         const picked = filtered[cur];
         if (picked) {
           void import('../core/picker-handler.ts').then((m) =>
@@ -300,7 +301,7 @@ export function Shell({
 
     if (state.busy) return; // input dikunci saat agent kerja
 
-    if (key.return) {
+    if (isEnterKey(key as { return?: boolean; name?: string })) {
       const value = input.trim();
       setInput('');
       setCursor(0);
@@ -483,6 +484,23 @@ export interface StartShellResult {
  * kita pakai proxy yang antre panggilan sampai api asli siap — biar caller
  * bisa langsung pushLine tanpa nunggu.
  */
+/**
+ * M80k — normalisasi key Enter.
+ *
+ * Ink parser (parse-keypress) cuma mengenali `\r` sebagai 'return'.
+ * Termux on-screen keyboard (dan banyak terminal Android) mengirim `\n`
+ * atau `\r\n` — yang ink parse jadi 'enter' atau string KOSONG. Akibatnya
+ * Enter tidak pernah fires di HP: `/model pick` + Enter ga jalan, prompt
+ * chat ga submit.
+ *
+ * Fix: perlakukan semua varian Enter sebagai return.
+ */
+function isEnterKey(key: { return?: boolean; name?: string }): boolean {
+  if (key.return) return true;
+  const n = (key as { name?: string }).name;
+  return n === 'return' || n === 'enter';
+}
+
 /** Baris detail: label rata kiri 16 kolom + nilai (pola Qwen DetailRow). */
 function DetailRow({ label, value }: { label: string; value: React.ReactNode }): React.ReactElement {
   return (
@@ -638,7 +656,7 @@ export function startShell(
   initialState: ShellState,
   onSubmit: (input: string) => void,
   onExit: () => void,
-  renderImpl?: (node: React.ReactElement) => any,
+  renderImpl?: (node: React.ReactElement, options?: Record<string, unknown>) => any,
   onPickerSelect?: (item: { id: string; provider: string }) => void,
   onPickerCancel?: () => void,
 ): StartShellResult {
@@ -662,6 +680,10 @@ export function startShell(
   };
 
   const doRender = renderImpl || inkRender;
+  // M80k — normalisasi newline di stdin. Ink parser cuma认 `\r` sebagai
+  // 'return'; Termux on-screen keyboard kirim `\n`/`\r\n` → Enter ga
+  // pernah fires (prompt ga submit, `/model pick` ga jalan).
+  const { stream: normalizedStdin } = createNormalizedStdin();
   const instance = doRender(
     <Shell
       initialState={initialState}
@@ -671,6 +693,7 @@ export function startShell(
       onPickerSelect={onPickerSelect}
       onPickerCancel={onPickerCancel}
     />,
+    { stdin: normalizedStdin as unknown as NodeJS.ReadStream },
   );
 
   // Flush antrean begitu api asli siap (setelah render pertama).

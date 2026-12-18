@@ -77,7 +77,12 @@ async function main() {
   await test('repl.js: /model harus update shell state (updateModelLabel)', async () => {
     const r = fs.readFileSync('src/repl.js', 'utf8');
     assert.ok(r.includes('function updateModelLabel'), 'updater harus ada');
-    assert.ok(r.includes("shell.api.setState({ model: label, provider: label })"), 'harus push model+provider ke shell (M80c)');
+    // M80l: provider di-push sebagai KEY (bukan label) supaya picker bisa
+    // nandain "← dipakai"; model label tetap masuk ke state.model.
+    assert.ok(
+      r.includes('shell.api.setState({ model: label, provider: providerKey || label })'),
+      'harus push model+provider (key) ke shell (M80c/M80l)',
+    );
     assert.ok(r.includes('wireProviderHook'), 'hook failover harus di-wire di boot');
     assert.ok(r.includes("onActiveProviderChange.fn ="), 'hook harus terdaftar');
     // fallback label bukan hardcoded xKiro lagi
