@@ -332,7 +332,11 @@ export function Shell({
 
   const { stdout } = useStdout();
   const termWidth = stdout?.columns ?? 80;
-  const termHeight = stdout?.rows ?? undefined;
+  // M80j — tinggi terminal bisa undefined/0 (Termux, PTY tanpa winsize).
+  // Jangan pakai nilai bodoh: 0_rows → maxItemsToShow = 1 (cuma 1 item
+  // keliatan). Fallback aman: 24 baris.
+  const rawRows = stdout?.rows ?? 0;
+  const termHeight = rawRows > 0 ? rawRows : undefined;
   const isDesktop = termWidth >= DESKTOP_MIN_WIDTH;
   const sidebarWidth = 28;
 
@@ -574,7 +578,7 @@ function ModelPickerPanel({
     availableHeight === undefined
       ? MAX_MODEL_ITEMS_TO_SHOW
       : Math.max(
-          1,
+          4,
           Math.min(
             MAX_MODEL_ITEMS_TO_SHOW,
             Math.floor((availableHeight - fixedRows) / rowHeight),

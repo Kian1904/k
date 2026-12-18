@@ -158,7 +158,7 @@ export function ModelPicker({
     availableHeight === undefined
       ? MAX_MODEL_ITEMS_TO_SHOW
       : Math.max(
-          1,
+          4,
           Math.min(
             MAX_MODEL_ITEMS_TO_SHOW,
             Math.floor((availableHeight - fixedRows) / rowHeight),

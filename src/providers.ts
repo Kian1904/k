@@ -189,7 +189,29 @@ async function askGeminiDynamic(
 // ── Runtime model switch state ───────────────────────────────────────────────
 let _primaryKey: string | null = null;
 export function setModelPrimary(key: string): void { _primaryKey = key; }
-export function getModelPrimary(): string | null { return _primaryKey; }
+/**
+ * M80j — primary provider aktif. Kalau runtime belum set (_primaryKey null),
+ * ambil dari config (config.local.yaml → routing.primary). Sebelumnya null
+ * kalau askWithFallback belum jalan → header ga nunjukin model id, picker ga
+ * nandain "← dipakai".
+ */
+export function getModelPrimary(): string | null {
+  if (_primaryKey) return _primaryKey;
+  try {
+    const cfg = readRoutingConfig();
+    // primary harus konsisten dengan cascade[0]; kalau config primary ga ada
+    // di cascade, cascade[0] yang dipakai (biar label provider = provider
+    // yang beneran dipanggil duluan).
+    if (cfg?.cascade?.length) {
+      if (cfg.primary && cfg.cascade.includes(cfg.primary)) return cfg.primary;
+      return cfg.cascade[0];
+    }
+    if (cfg?.primary) return cfg.primary;
+  } catch {
+    // config belum siap — fallback ke env legacy
+  }
+  return process.env.MODEL_PRIMARY ?? null;
+}
 
 export const fallbackState: { lastProvider: string | null } = { lastProvider: null };
 

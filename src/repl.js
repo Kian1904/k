@@ -71,7 +71,7 @@ async function startREPL() {
         model: 'memuat...',
         thread: '-',
         mode: approvalMode,
-        provider: '',
+        provider: getModelPrimary() ?? '',
         lines: [],
         busy: false,
         status: '',
