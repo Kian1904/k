@@ -20,9 +20,11 @@ Model: dari config lo  |  3 agents  |  MCP tools
 ```bash
 git clone https://github.com/Kian1904/k.git
 cd k
-npm install --include=dev
+npm install       # tsx ikut ke-install (dependency biasa)
 npm link          # bikin command `kian` global
 ```
+
+Mau ikut test/typecheck? `npm install --include=dev` (butuh typescript + @types).
 
 Butuh **Node >= 22.5** (untuk `node:sqlite` built-in). Cek: `node --version`.
 

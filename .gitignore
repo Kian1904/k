@@ -22,3 +22,6 @@ config.local.yaml
 
 # Go build output (binary di-build lokal via ./build-go.sh)
 core-go/bin/
+
+# tarball hasil `npm pack`
+*.tgz

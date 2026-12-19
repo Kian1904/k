@@ -235,6 +235,12 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
 - M80m: banner versi baca `package.json` (sebelumnya hardcode `'0.2.0'`
   di `src/repl.js` → layar user selalu "KIANNNNN v0.2.0" walau package 0.3.0).
   Test: `tests/test-banner-version-m80m.mjs`.
+- M80n: **packaging tsx** — `tsx` dipindah dari `devDependencies` →
+  `dependencies` (bin/kian butuh `tsx/esm/api`; install produksi
+  `--omit=dev` sebelumnya mati ERR_MODULE_NOT_FOUND). Verifikasi nyata:
+  `npm pack` → install tarball ke dir kosong `--omit=dev` → `kian --version`
+  → `k v0.3.0` + `--help` jalan. README install tanpa `--include=dev`.
+  `*.tgz` masuk .gitignore. Test: `tests/test-packaging-tsx-m80n.mjs`.
 
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
