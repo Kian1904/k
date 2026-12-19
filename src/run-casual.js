@@ -16,9 +16,32 @@ const STREAM_ENABLED = readEnv('STREAM') !== '0';
  * @param {Function} trackAction
  * @returns {Promise<string>}
  */
+// M81 — batas konteks casual: tiap pesan dipotong, total dibatasi. Sebelumnya
+// history (10 pesan) dikirim mentah — kalau isinya panjang, prompt ikut bengkak.
+const CASUAL_HISTORY_PER_MSG = 600;
+const CASUAL_HISTORY_MAX = 4000;
+
+/** Ringkas history buat prompt casual. Diekspor buat test. */
+export function buildCasualHistoryText(history = []) {
+  if (!Array.isArray(history) || history.length === 0) return '';
+  const lines = [];
+  let total = 0;
+  // Ambil dari yang TERBARU biar yang kepotong itu pesan lama.
+  for (let i = history.length - 1; i >= 0; i--) {
+    const h = history[i];
+    const s = String(h?.content ?? '').replace(/\s+/g, ' ').trim();
+    const short = s.length > CASUAL_HISTORY_PER_MSG ? s.slice(0, CASUAL_HISTORY_PER_MSG - 1) + '…' : s;
+    const line = `${h?.role ?? '?'}: ${short}`;
+    if (total + line.length + 1 > CASUAL_HISTORY_MAX) break;
+    lines.unshift(line);
+    total += line.length + 1;
+  }
+  if (lines.length === 0) return '';
+  return 'Context percakapan sebelumnya:\n' + lines.join('\n') + '\n\n';
+}
+
 export async function runCasual(instruction, history = [], stats, trackProvider, trackAction) {
-  const historyText = history.length > 0
-    ? 'Context percakapan sebelumnya:\n' + history.map(h => `${h.role}: ${h.content}`).join('\n') + '\n\n' : '';
+  const historyText = buildCasualHistoryText(history);
 
   const CASUAL_SYSTEM = `Kamu asisten AI yang helpful dan natural. Jawab dengan santai dan langsung — tidak perlu format khusus, tidak perlu list kecuali memang relevan. Gunakan bahasa yang sama dengan user.${historyText ? `\n\n${historyText}` : ''}`;
 

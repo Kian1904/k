@@ -242,6 +242,25 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   → `k v0.3.0` + `--help` jalan. README install tanpa `--include=dev`.
   `*.tgz` masuk .gitignore. Test: `tests/test-packaging-tsx-m80n.mjs`.
 
+**M81 — context compaction v2 (distill) + fix konteks pesan lama:**
+- `src/distill.js` (28 baris) punya 4 masalah:
+  1. digest baca `r.task` — kolomnya `content` → **"task: undefined"** semua baris.
+  2. digest ga dipotong → 100 baris konten besar = prompt raksasa (token bocor).
+  3. cuma 1 ronde: conversations 500 → cuma 100 dihapus, masih > threshold.
+  4. ringkasan kosong → baris tetap dihapus (data hilang).
+- Fix: `buildDigest()` pakai `content`+`role`+`action`+`reasoning` (dipotong
+  per baris 200 char, total 12000 char); loop ronde (max 5, batch 100) sampai
+  di bawah threshold; ringkasan kosong/gagal → baris TIDAK dihapus.
+- **Bug konteks:** `getConversation(threadId, limit)` ambil N pesan PERTAMA
+  (ORDER BY id ASC LIMIT) — dipakai buat context casual chat → yang kepakai
+  justru pesan LAMA. Tambah `getRecentConversation(threadId, limit)` (N
+  pesan TERAKHIR, kronologis). Dipakai di: casual history (repl +
+  telegram-bot), `/history`, `/status`, ctx% indicator.
+- `run-casual.js`: `buildCasualHistoryText()` — tiap pesan dipotong
+  (600 char), total dibatasi (4000 char), ambil dari yang TERBARU.
+- Test: `tests/test-context-compaction-m81.mjs` (11). Suite 1898/0, 130 file.
+
+
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
 - Selamatkan arsitektur `renderer/Shell.tsx` (dumb shell + ShellApi

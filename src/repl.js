@@ -181,7 +181,7 @@ async function startREPL() {
   print('info', 'Ketik instruksi. TAB untuk autocomplete /command.');
   blank();
 
-  const { createThread, logStep, getConversation } = await import('./db.ts');
+  const { createThread, logStep, getConversation, getRecentConversation } = await import('./db.ts');
   let threadId = createThread();
   print('info', `Thread #${threadId} dibuat untuk sesi ini.`);
   if (shell) shell.api.setState({ thread: threadId });
@@ -406,7 +406,7 @@ async function startREPL() {
       let cwd = process.cwd();
       try { cwd = detectEnvironment().cwd; } catch { /* pakai process.cwd */ }
       const cwdShort = cwd === '/' ? '/' : cwd.replace(/^\/data\/data\/com\.termux\/files\/home/, '~');
-      const history = getConversation(threadId, 200);
+      const history = getRecentConversation(threadId, 200);
       const { estimateTokens } = await import('./context-compaction.js');
       const chars = history
         .map((h) => (typeof h.content === 'string' ? h.content : JSON.stringify(h.content ?? '')))
@@ -660,7 +660,7 @@ async function startREPL() {
 
     // /history - show session history from DB
     if (instruction.toLowerCase() === '/history') {
-      const history = getConversation(threadId, 50); // Get last 50 messages
+      const history = getRecentConversation(threadId, 50); // M81: 50 pesan TERAKHIR (sebelumnya ambil 50 PERTAMA)
 
       if (history.length === 0) {
         print('info', 'Tidak ada riwayat percakapan di sesi ini.');
@@ -750,7 +750,7 @@ async function startREPL() {
     dbg('Intent:', intent);
 
     if (intent === 'casual') {
-      const response = await runCasual(instruction, getConversation(threadId, 10), stats, trackProvider, trackAction);
+      const response = await runCasual(instruction, getRecentConversation(threadId, 10), stats, trackProvider, trackAction);
       logStep({ threadId, role: 'user', content: instruction });
       logStep({ threadId, role: 'assistant', content: response });
       
@@ -898,7 +898,7 @@ function updateCtxIndicator(threadId) {
   if (!shell) return;
   import('./context-compaction.js')
     .then(({ estimateTokens }) => {
-      const history = getConversation(threadId, 200);
+      const history = getRecentConversation(threadId, 200);
       const chars = history
         .map((h) => (typeof h.content === 'string' ? h.content : JSON.stringify(h.content ?? '')))
         .join('\n');

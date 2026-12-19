@@ -21,7 +21,7 @@
 
 import 'dotenv/config';
 import { pathToFileURL } from 'url';
-import { createThread, logStep, getConversation } from './db.ts';
+import { createThread, logStep, getConversation, getRecentConversation } from './db.ts';
 import { runInstruction, getActiveAgent, setActiveAgent, listAgents, plan, executePlan } from './orchestrator.ts';
 import { formatPlanForTelegram, MAX_REPLANS } from './plan-review.js';
 import { runCasual } from './run-casual.js';
@@ -98,7 +98,7 @@ export function createTelegramBot({
   approvalTimeoutMs = APPROVAL_TIMEOUT_MS,
   createThread: mkThread = createThread,
   logStep: log = logStep,
-  getConversation: getConv = getConversation,
+  getConversation: getConv = getRecentConversation, // M81: pesan TERAKHIR, bukan pertama
   runInstruction: runInstr = runInstruction,
   getActiveAgent: getActive = getActiveAgent,
   setActiveAgent: setActive = setActiveAgent,

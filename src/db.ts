@@ -305,6 +305,31 @@ export function getConversation(threadId: number, limit: number = 50): Conversat
   }
 }
 
+/**
+ * M81 — N pesan TERAKHIR dari satu thread (urut kronologis, lama → baru).
+ *
+ * `getConversation(threadId, limit)` ambil N pesan PERTAMA (ORDER BY id ASC
+ * LIMIT). Dipakai buat context causal chat → yang kepakai justru pesan LAMA,
+ * bukan yang terbaru. Fungsi ini yang benar buat konteks: ambil dari belakang.
+ */
+export function getRecentConversation(threadId: number, limit: number = 10): ConversationRow[] {
+  const db = _open();
+  const columns = asRows<{ name?: string }>(db.prepare("PRAGMA table_info(conversations)").all());
+  const hasThreadIdColumn = columns.some(col => col.name === 'thread_id');
+
+  if (!hasThreadIdColumn) {
+    // Schema lama tanpa thread_id: ga bisa filter per thread.
+    return asRows<ConversationRow>(db.prepare(
+      "SELECT *, 1 as thread_id FROM conversations ORDER BY id DESC LIMIT ?"
+    ).all(limit)).reverse();
+  }
+
+  const rows = asRows<ConversationRow>(db.prepare(
+    "SELECT * FROM conversations WHERE thread_id = ? ORDER BY id DESC LIMIT ?"
+  ).all(threadId, limit));
+  return rows.reverse();
+}
+
 export function getRecentConversations(limit: number = 10): ConversationRow[] {
   const db = _open();
   // Check if thread_id column exists to determine query structure
