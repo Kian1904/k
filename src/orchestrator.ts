@@ -131,6 +131,8 @@ export async function runInstruction(
 
 /** Batas jumlah task per rencana — nangkep runaway loop model gratisan. */
 export const MAX_PLAN_TASKS = 4;
+/** M85: batas TOTAL — di atas MAX_PLAN_TASKS dipecah otomatis jadi batch. */
+export const MAX_PLAN_TOTAL_TASKS = MAX_PLAN_TASKS * 3;
 
 /**
  * Ekstrak objek/ array JSON paling besar dari teks kotor output LLM
@@ -187,8 +189,10 @@ export function validatePlan(plan: any): string[] {
     problems.push('"tasks" harus array berisi minimal 1 task');
     return problems;
   }
-  if (tasks.length > MAX_PLAN_TASKS) {
-    problems.push(`jumlah task ${tasks.length} melebihi batas ${MAX_PLAN_TASKS} — pecah jadi rencana lebih simpel`);
+  // M85: > MAX_PLAN_TASKS boleh — dieksekusi per batch (splitPlanIntoBatches).
+  // Yang ditolak cuma kalau totalnya kebangetan (runaway model gratisan).
+  if (tasks.length > MAX_PLAN_TOTAL_TASKS) {
+    problems.push(`jumlah task ${tasks.length} melebihi batas total ${MAX_PLAN_TOTAL_TASKS} — pecah jadi rencana lebih simpel`);
   }
 
   const seenIds = new Set();
@@ -307,7 +311,7 @@ Aturan:
 - "id" angka unik dalam satu rencana.
 - "role" HANYA salah satu dari daftar agent di atas.
 - "dependsOn": null kalau task bisa langsung dikerjakan, ATAU id task lain yang HARUS selesai dulu (misal coder butuh hasil researcher).
-- Maksimal ${MAX_PLAN_TASKS} task. Kalau task sederhana yang bisa dikerjakan satu agent, cukup 1 task.
+- Utamakan maksimal ${MAX_PLAN_TASKS} task. Boleh sampai ${MAX_PLAN_TOTAL_TASKS} task — kalau lebih dari ${MAX_PLAN_TASKS}, sistem otomatis memecahnya jadi batch. Kalau task sederhana yang bisa dikerjakan satu agent, cukup 1 task.
 - Kalau task user murni obrolan tanpa pekerjaan teknis, balas: {"tasks":[]}
 
 Contoh — user: "riset cara kerja X lalu bikin kodenya":
@@ -404,6 +408,47 @@ export function topologicalWaves(tasks: PlanTask[]): PlanTask[][] {
   return waves;
 }
 
+/** Satu batch eksekusi (M85) — waves tetap jadi unit paralel di dalamnya. */
+export interface PlanBatch {
+  tasks: PlanTask[];
+  waves: PlanTask[][];
+}
+
+/**
+ * Pecah task jadi batch ≤ maxPerBatch (M85). Dipakai kalau rencana berisi
+ * lebih dari MAX_PLAN_TASKS task: dulu validatePlan langsung nolak, sekarang
+ * dieksekusi per batch. Urutan dependency tetap aman — batch mengikuti urutan
+ * wave topological; wave yang lebih besar dari maxPerBatch dipecah per potongan.
+ */
+export function splitPlanIntoBatches(tasks: PlanTask[], maxPerBatch: number = MAX_PLAN_TASKS): PlanBatch[] {
+  const waves = topologicalWaves(tasks);
+  const batches: PlanBatch[] = [];
+  let curWaves: PlanTask[][] = [];
+  let curCount = 0;
+  const flush = () => {
+    if (curWaves.length) {
+      batches.push({ waves: curWaves, tasks: curWaves.flat() });
+      curWaves = [];
+      curCount = 0;
+    }
+  };
+  for (const wave of waves) {
+    if (wave.length > maxPerBatch) {
+      flush();
+      for (let i = 0; i < wave.length; i += maxPerBatch) {
+        const chunk = wave.slice(i, i + maxPerBatch);
+        batches.push({ waves: [chunk], tasks: chunk });
+      }
+      continue;
+    }
+    if (curCount + wave.length > maxPerBatch) flush();
+    curWaves.push(wave);
+    curCount += wave.length;
+  }
+  flush();
+  return batches;
+}
+
 /**
  * Susun instruksi kerja buat satu worker: konteks task besar + brief spesifik
  * + hasil dependency (kalau ada) biar worker paham posisinya dalam rencana.
@@ -464,9 +509,9 @@ export async function executePlan(
     return { ok: true, fallback: false, results: [], finalSummary: 'Tidak ada subtask teknis — cukup obrolan.', problems: [] };
   }
 
-  let waves;
+  let batches: PlanBatch[];
   try {
-    waves = topologicalWaves(planResult.tasks);
+    batches = splitPlanIntoBatches(planResult.tasks);
   } catch (err: any) {
     return { ok: false, fallback: true, results: [], finalSummary: '', problems: [err.message] };
   }
@@ -474,42 +519,51 @@ export async function executePlan(
   const results: WorkerResult[] = [];
   const summaryById = new Map();
 
-  for (let waveIndex = 0; waveIndex < waves.length; waveIndex++) {
-    const wave = waves[waveIndex];
-    emit({ type: 'wave_start', wave: waveIndex + 1, count: wave.length });
-    const settled = await Promise.allSettled(wave.map(async task => {
-      emit({ type: 'agent_start', id: task.id, role: task.role, wave: waveIndex + 1 });
-      const agent = getAgent(task.role);   // role tervalidasi, pasti ada
-      const depSummary = task.dependsOn != null ? summaryById.get(task.dependsOn) : null;
-      const instruction = buildWorkerInstruction(task, originalInstruction, depSummary);
-      const summary = await runTaskFn(
-        instruction, agentMd, availableTools, threadId,
-        stats, trackProvider, trackAction, isDangerous, askApproval,
-        // M47: worker squad TIDAK memakai kontrak hasil parsing brief-nya sendiri.
-        // Brief itu turunan internal (buildWorkerInstruction), bukan instruksi user
-        // mentah, jadi menerapkan gerbang kontrak di sini akan menghukum worker
-        // karena kalimat scaffolding kita sendiri. Kontrak user tetap berlaku di
-        // level squad (lihat contractOfSquad di bawah) dan di task top-level.
-        agent ? { ...agent, contractEnabled: false } : null
-      );
-      return { task, summary };
-    }));
+  // M85: rencana besar dieksekusi per batch (≤ MAX_PLAN_TASKS task). Untuk
+  // rencana ≤4 task batch-nya cuma 1 → event & urutan sama persis kayak dulu.
+  let waveNo = 0;
+  for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
+    const batch = batches[batchIndex];
+    if (batches.length > 1) {
+      emit({ type: 'batch_start', batch: batchIndex + 1, batches: batches.length, count: batch.tasks.length });
+    }
+    for (const wave of batch.waves) {
+      waveNo += 1;
+      emit({ type: 'wave_start', wave: waveNo, count: wave.length });
+      const settled = await Promise.allSettled(wave.map(async task => {
+        emit({ type: 'agent_start', id: task.id, role: task.role, wave: waveNo });
+        const agent = getAgent(task.role);   // role tervalidasi, pasti ada
+        const depSummary = task.dependsOn != null ? summaryById.get(task.dependsOn) : null;
+        const instruction = buildWorkerInstruction(task, originalInstruction, depSummary);
+        const summary = await runTaskFn(
+          instruction, agentMd, availableTools, threadId,
+          stats, trackProvider, trackAction, isDangerous, askApproval,
+          // M47: worker squad TIDAK memakai kontrak hasil parsing brief-nya sendiri.
+          // Brief itu turunan internal (buildWorkerInstruction), bukan instruksi user
+          // mentah, jadi menerapkan gerbang kontrak di sini akan menghukum worker
+          // karena kalimat scaffolding kita sendiri. Kontrak user tetap berlaku di
+          // level squad (lihat contractOfSquad di bawah) dan di task top-level.
+          agent ? { ...agent, contractEnabled: false } : null
+        );
+        return { task, summary };
+      }));
 
-    for (let i = 0; i < settled.length; i++) {
-      const task = wave[i];
-      const item = settled[i];
-      const clean = item.status === 'fulfilled' && typeof item.value.summary === 'string' && item.value.summary.trim()
-        ? item.value.summary.trim()
-        : item.status === 'rejected'
-          ? `TASK GAGAL: ${item.reason?.message || item.reason}`
-          : '(worker tidak memberi ringkasan — kemungkinan habis loop tanpa done)';
-      if (item.status === 'rejected') console.error(`[squad] worker task ${task.id} (${task.role}) gagal:`, item.reason?.message || item.reason);
-      const failed = clean.startsWith('TASK GAGAL:') || clean.startsWith('(worker tidak memberi');
-      const evidence = failed ? [] : [`worker ${task.role} menghasilkan ringkasan terkontrol`];
-      summaryById.set(task.id, clean);
-      if (failed) emit({ type: 'agent_error', id: task.id, role: task.role, error: clean });
-      else emit({ type: 'agent_done', id: task.id, role: task.role, summary: clean, evidence: evidence.length });
-      results.push({ id: task.id, role: task.role, summary: clean, verified: !failed, evidence, error: failed ? clean : undefined });
+      for (let i = 0; i < settled.length; i++) {
+        const task = wave[i];
+        const item = settled[i];
+        const clean = item.status === 'fulfilled' && typeof item.value.summary === 'string' && item.value.summary.trim()
+          ? item.value.summary.trim()
+          : item.status === 'rejected'
+            ? `TASK GAGAL: ${item.reason?.message || item.reason}`
+            : '(worker tidak memberi ringkasan — kemungkinan habis loop tanpa done)';
+        if (item.status === 'rejected') console.error(`[squad] worker task ${task.id} (${task.role}) gagal:`, item.reason?.message || item.reason);
+        const failed = clean.startsWith('TASK GAGAL:') || clean.startsWith('(worker tidak memberi');
+        const evidence = failed ? [] : [`worker ${task.role} menghasilkan ringkasan terkontrol`];
+        summaryById.set(task.id, clean);
+        if (failed) emit({ type: 'agent_error', id: task.id, role: task.role, error: clean });
+        else emit({ type: 'agent_done', id: task.id, role: task.role, summary: clean, evidence: evidence.length });
+        results.push({ id: task.id, role: task.role, summary: clean, verified: !failed, evidence, error: failed ? clean : undefined });
+      }
     }
   }
 

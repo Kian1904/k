@@ -306,6 +306,18 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   dengan queue maxActive===1 + FIFO, jawaban tolak diterusin, wiring repl.js.
   Suite 1943 pass / 0 fail, 133 file.
 
+**M85 — task besar: rencana > MAX_PLAN_TASKS auto-batch (bukan ditolak):**
+- Dulu `validatePlan` nolak kalau tasks > `MAX_PLAN_TASKS` (4) → plan ok:false →
+  fallback single agent. Sekarang `MAX_PLAN_TOTAL_TASKS = 12` (3 × 4): rencana
+  5–12 task diterima, dieksekusi per batch lewat `splitPlanIntoBatches()`
+  (urutan wave topological dipertahankan; wave >4 dipecah per potongan).
+- `executePlan`: loop batch → wave → Promise.allSettled. Perilaku ≤4 task sama
+  persis (event `batch_start` cuma muncul kalau batch >1).
+- Prompt orchestrator: "utamakan maks 4 task, boleh sampai 12 — sistem pecah
+  otomatis jadi batch".
+- Test: `tests/test-large-task-batch-m85.mjs` (12) + `test-orchestrator-plan`
+  diupdate (5 task valid, 13 ditolak). Suite 1956 pass / 0 fail, 134 file.
+
 
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.

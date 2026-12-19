@@ -2,7 +2,7 @@
 // parsePlan / validatePlan / plan (plan pakai askFn mock, tanpa network).
 // Written by K'
 
-import { parsePlan, validatePlan, plan, MAX_PLAN_TASKS } from '../src/orchestrator.ts';
+import { parsePlan, validatePlan, plan, MAX_PLAN_TASKS, MAX_PLAN_TOTAL_TASKS } from '../src/orchestrator.ts';
 
 let pass = 0, fail = 0;
 function check(label, cond, extra = '') {
@@ -65,10 +65,15 @@ check('dependsOn id ngawang -> masalah', validatePlan(badDep).some(p => p.includ
 const selfDep = { tasks: [{ id: 1, role: 'coder', brief: 'x', dependsOn: 1 }] };
 check('dependsOn diri sendiri -> masalah', validatePlan(selfDep).some(p => p.includes('sendiri')));
 
-const tooMany = { tasks: Array.from({ length: MAX_PLAN_TASKS + 1 }, (_, i) => (
-  { id: i + 1, role: 'coder', brief: 't', dependsOn: null }
+// M85: > MAX_PLAN_TASKS sekarang SAH — auto-batch. Yang ditolak cuma > TOTAL.
+const overBatch = { tasks: Array.from({ length: MAX_PLAN_TASKS + 1 }, (_, i) => (
+  { id: i + 1, role: 'coder', brief: 'Implementasi modul bagian ' + (i + 1), dependsOn: null }
 )) };
-check(`task melebihi ${MAX_PLAN_TASKS} -> masalah`, validatePlan(tooMany).some(p => p.includes('melebihi')));
+check(`task ${MAX_PLAN_TASKS + 1} -> valid (auto-batch)`, validatePlan(overBatch).length === 0);
+const tooMany = { tasks: Array.from({ length: MAX_PLAN_TOTAL_TASKS + 1 }, (_, i) => (
+  { id: i + 1, role: 'coder', brief: 'Implementasi modul bagian ' + (i + 1), dependsOn: null }
+)) };
+check(`task melebihi ${MAX_PLAN_TOTAL_TASKS} -> masalah`, validatePlan(tooMany).some(p => p.includes('melebihi')));
 
 console.log('\n[3] plan() — retry dengan feedback (pakai askFn mock, tanpa network)');
 const okPlan = async () => {
