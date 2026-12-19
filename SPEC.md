@@ -232,6 +232,9 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
 - Test baru: test-model-picker-m80i, test-model-picker-qwen-parity,
   test-stdin-newline-m80k, test-no-cjk-in-source. Suite 1880/0, 127 file.
   Commit `86e977f`, `8cdce7c`, `731aa96`, `cf53244`.
+- M80m: banner versi baca `package.json` (sebelumnya hardcode `'0.2.0'`
+  di `src/repl.js` → layar user selalu "KIANNNNN v0.2.0" walau package 0.3.0).
+  Test: `tests/test-banner-version-m80m.mjs`.
 
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.

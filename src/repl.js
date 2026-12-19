@@ -150,7 +150,12 @@ async function startREPL() {
     : providerLabel;
 
   const agentList = listAgents();
-  banner('0.2.0', modelLabel, agentList.length, availableTools.length);
+  // M80m — versi dari package.json (sebelumnya hardcode 0.2.0, padahal 0.3.0).
+  let pkgVersion = '0.0.0';
+  try {
+    pkgVersion = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version ?? pkgVersion;
+  } catch { /* package.json ga kebaca → fallback */ }
+  banner(pkgVersion, modelLabel, agentList.length, availableTools.length);
 
   // M58: update header shell dengan info model yang sebenarnya
   if (shell) {
