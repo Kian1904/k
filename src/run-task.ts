@@ -111,13 +111,14 @@ export async function runTask(
   let taskState: TaskState | null = null as TaskState | null;
   const contractResults = new Map<string, { id: string; status: string; evidence?: string }>();
   let lastTarget: string | null = null;
-  // M54: ambil memory RELEVAN (bukan cuma 5 terbaru). Fallback ke getRecentDecisions
-  // kalau retrieval gagal (mis. DB kosong / error) — perilaku lama tetap aman.
-  let recentMemory = getRecentDecisions(5);
+  // M82: memory yang masuk prompt = decisions + learning + note memory graph
+  // (M73). Sebelumnya cuma decisions; learning dibuang dan note graph cuma
+  // kebaca lewat /memory. Fallback ke getRecentDecisions kalau kosong/gagal.
+  let recentMemory: Array<{ key?: string; value?: string }> = getRecentDecisions(5);
   try {
-    const { retrieveRelevant } = await import('./memory-retrieval.js');
-    const mem = await retrieveRelevant(instruction, { limit: 5 });
-    if (mem.decisions.length > 0) recentMemory = mem.decisions;
+    const { loadTaskMemory } = await import('./core/task-memory.ts');
+    const merged = await loadTaskMemory(instruction, { limit: 5 });
+    if (merged.length > 0) recentMemory = merged;
   } catch {
     // biarkan pakai getRecentDecisions
   }

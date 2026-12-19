@@ -260,6 +260,22 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   (600 char), total dibatasi (4000 char), ambil dari yang TERBARU.
 - Test: `tests/test-context-compaction-m81.mjs` (11). Suite 1898/0, 130 file.
 
+**M82 — memory agent tegas (learning + memory graph nyambung) + python/node di agent:**
+- **Memory prompt:** sebelumnya yang masuk prompt cuma `decisions` dari
+  `retrieveRelevant` — `learning` yang ikut diambil dibuang, dan note memory
+  graph M73 (hasil remember/evolve) cuma kebaca lewat `/memory`. Agent ga
+  pernah liat. Modul baru `src/core/task-memory.ts` → `loadTaskMemory()`
+  gabungin decisions + learning + note graph (`retrieveNotes`, 1 baris per
+  note, max 240 char, dedupe) jadi array `{key, value}` yang sama dengan yang
+  dibaca `plan.ts`. `run-task.ts` manggil ini; fallback `getRecentDecisions`
+  kalau kosong/gagal (graph db ga ada juga aman).
+- **Tools:** `KNOWN_ACTIONS` (`src/agents.js`) nambah `python` + `node` (18
+  aksi). M71 udah nambah action-nya ke parser/prompt/executor tapi daftar
+  agent belum ikut → `validateAgent` nolak & `coder` ga boleh pakai python.
+  `coder.actions` + persona ikut ditambah (arahin pakai python buat hitung).
+- Test: `tests/test-memory-tools-m82.mjs` (14) + 2 check baru di
+  `test-agents.mjs`. Suite 1914 pass / 0 fail, 131 file. `tsc --noEmit` bersih.
+
 
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
