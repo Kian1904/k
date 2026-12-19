@@ -276,6 +276,25 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
 - Test: `tests/test-memory-tools-m82.mjs` (14) + 2 check baru di
   `test-agents.mjs`. Suite 1914 pass / 0 fail, 131 file. `tsc --noEmit` bersih.
 
+**M83 — dynamic tool registry (WS-4 T2): daftar action dari registry, bukan hardcode:**
+- Sebelumnya daftar action hardcode di tiga tempat: `ACTION_FORMAT` (system.js),
+  `KNOWN_ACTIONS` (agents.js), regex parser (plan.ts) → bisa beda sendiri
+  (M71 lupa KNOWN_ACTIONS → python ditolak agent).
+- `src/core/tool-registry.ts` (BARU): `ToolDef {name, summary, format, group}`;
+  19 tool (18 action + done), format prompt lama dipindah apa adanya.
+  API: `listTools`, `toolNames`, `getTool`, `registerTool`, `unregisterTool`,
+  `actionPattern`, `buildActionFormat`. `registerTool()` → ikut ke prompt.
+- `src/prompts/system.js`: `ACTION_FORMAT = buildActionFormat()` (string hasil
+  persis sama, 3883 char).
+- `src/agents.js`: `KNOWN_ACTIONS = toolNames()` minus done; `validateAgent`
+  validasi live ke `toolNames()`.
+- `src/plan.ts`: regex ACTION dari `actionPattern()`.
+- `/tools [filter]` command (`src/commands/tools.ts`) + masuk `/help`.
+- **BUG ketemu:** regex parse `CODE:` belum nerima `CODE: |` (padahal itu persis
+  format di ACTION_FORMAT) → ACTION python/node gagal parse. Fix: `\|?`.
+- Test: `tests/test-tool-registry-m83.mjs` (22). `test-code-action-m71` diubah
+  ke behavioral (parse planStep). Suite 1936 pass / 0 fail, 132 file.
+
 
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.

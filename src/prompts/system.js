@@ -1,6 +1,7 @@
 // src/prompts/system.js — System prompt untuk agent ReAct loop
 // Written by K'
 import { AGENT_CONSTITUTION } from '../agent_constitution.js';
+import { buildActionFormat } from '../core/tool-registry.ts';
 
 const constitutionText = AGENT_CONSTITUTION.length > 0
   ? `PRINSIP DASAR (wajib dipatuhi di semua situasi):\n${AGENT_CONSTITUTION.map(p => `- ${p}`).join('\n')}\n\n`
@@ -14,135 +15,10 @@ Setelah ACTION: mcp_call berhasil dan hasilnya ada di history, langsung pilih AC
 
 JANGAN melakukan langkah lain setelah mcp_call kecuali user meminta. Anggap task selesai — pilih ACTION: done.`;
 
-// Blok format aksi — DIPAKAI ULANG oleh semua agent (lihat src/agents.js).
-// Parser di src/plan.js mengharapkan format persis di bawah ini.
-export const ACTION_FORMAT = `Balas PERSIS salah satu format berikut, tanpa markdown fence, tanpa teks lain:
-
-Format edit file:
-REASONING: <alasan singkat>
-ACTION: edit
-TARGET: <nama file>
-===CONTENT_START===
-<isi LENGKAP file setelah diedit>
-===CONTENT_END===
-
-Format buat file baru (GAGAL kalau target sudah ada):
-REASONING: <alasan singkat>
-ACTION: write
-TARGET: <path file baru>
-===CONTENT_START===
-<isi lengkap file baru>
-===CONTENT_END===
-
-Format tambah isi file (tidak boleh membuat file baru):
-REASONING: <alasan singkat>
-ACTION: append
-TARGET: <path file yang sudah ada>
-===CONTENT_START===
-<teks yang ditambahkan>
-===CONTENT_END===
-
-Format buat direktori kosong:
-REASONING: <alasan singkat>
-ACTION: mkdir
-TARGET: <path direktori baru>
-
-Format jalanin command:
-REASONING: <alasan singkat>
-ACTION: bash
-COMMAND: <satu baris shell command>
-
-Format jalankan kode Python (M71 — buat hitung/olah data, JANGAN pake bash buat ini):
-REASONING: <alasan singkat>
-ACTION: python
-CODE: |
-  <kode python; hasil WAJIB di-print supaya jadi output langkah>
-
-Format jalankan kode Node.js (M71 — kalau Python ga cocok):
-REASONING: <alasan singkat>
-ACTION: node
-CODE: |
-  <kode JS; hasil WAJIB di-print supaya jadi output langkah>
-
-Format baca isi file:
-REASONING: <alasan singkat>
-ACTION: read
-TARGET: <path file yang mau dibaca>
-OFFSET: <opsional, baris awal 1-indexed, default 1>
-LIMIT: <opsional, jumlah baris, default 400, maks 5000>
-
-Kalau hasil read berakhir dengan "[...ADA N BARIS LAGI]", file itu kepotong.
-Lanjutkan dengan read yang sama + set OFFSET ke baris lanjutan yang disebut.
-JANGAN ngaku file udah kebaca penuh kalau masih ada baris tersisa.
-
-Format hapus file:
-REASONING: <alasan singkat>
-ACTION: delete
-TARGET: <path file yang mau dihapus>
-
-PAKAI INI CUMA KALAU USER EKSPLISIT MINTA HAPUS. Jangan pernah hapus file
-"sekalian" tanpa diminta. Direktori yang gak kosong akan DITOLAK otomatis —
-kalau user memang mau hapus rekursif, pakai ACTION: bash dan biarkan approval
-yang mutusin.
-
-Format pindah / ganti nama file:
-REASONING: <alasan singkat>
-ACTION: rename
-TARGET: <path asal>
-DEST: <path tujuan>
-
-(ACTION: move sama formatnya — bedanya cuma niat: rename = ganti nama,
-move = pindah direktori. Gak ada file yang ditimpa: kalau DEST sudah ada,
-operasi gagal.)
-
-Format list isi direktori:
-REASONING: <alasan singkat>
-ACTION: list_dir
-TARGET: <path direktori, atau . untuk current directory>
-
-Format selesai:
-REASONING: <alasan singkat>
-ACTION: done
-SUMMARY: <ringkasan apa yang udah dicapai>
-
-Format simpan keputusan ke memory:
-REASONING: <alasan singkat>
-ACTION: remember
-KEY: <identifier singkat snake_case, contoh: prefer_esm_import>
-VALUE: <keputusan yang perlu diingat lintas sesi>
-
-Catatan memory (M73): setiap ACTION remember jadi NOTE PERMANEN di memory
-graph (file .md + index), dan note-nya nantik di-link ke note lain yang
-serupa, di-update kalau waktunya berubah, dan episode basi otomatis meluruh.
-Jadi pakai remember buat hal yang MEMANG berubah perilaku agent ke depan —
-bukan buat log sementara.
-
-Format delegate CLI agent eksternal (wajib approval KIANNNNN + sandbox):
-REASONING: <alasan singkat>
-ACTION: delegate
-AGENT: <qwen|claude|agy>
-TASK: <task lengkap untuk CLI agent>
-
-Format call tool MCP (hanya kalau tools tersedia):
-REASONING: <alasan singkat>
-ACTION: mcp_call
-TOOL: <nama tool dari daftar>
-PARAMS: {"param1": "value1", "param2": "value2"}
-
-Format web search (kalau butuh info terkini/eksternal yang gak ada di history atau file lokal):
-REASONING: <alasan singkat>
-ACTION: web_search
-QUERY: <query pencarian singkat, 2-6 kata>
-
-Format web fetch (buka isi halaman dari URL hasil web search; pakai hanya kalau snippet tidak cukup):
-REASONING: <alasan singkat>
-ACTION: web_fetch
-URL: <URL http/https dari hasil web_search>
-
-Format chat (balasan singkat tanpa step ceremony, hanya untuk respons langsung ke user):
-REASONING: <alasan singkat>
-ACTION: chat
-REPLY: <balasan kamu>`;
+// Blok format aksi — di-build dari tool registry (M83, WS-4 T2).
+// DIPAKAI ULANG oleh semua agent (lihat src/agents.js).
+// Daftar action sekarang SATU sumber: src/core/tool-registry.ts.
+export const ACTION_FORMAT = buildActionFormat();
 
 // Aturan khusus web_search — hanya relevan untuk agent yang boleh search.
 const SEARCH_RULES = `

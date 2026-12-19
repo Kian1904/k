@@ -135,14 +135,22 @@ async function main() {
   });
 
   await test('parser plan.ts: ACTION python + CODE: ke-parse', async () => {
-    const { parsePlanStep } = await import('../src/plan.ts').catch(() => ({}));
-    void parsePlanStep;
-    // plan.ts export-nya bukan parsePlanStep — cek via file contract aja:
-    // M72 (WS-3): pakai fileURLToPath — `new URL(...).pathname` di Windows
-    // jadi "/D:/a/k/k/..." lalu di-join lagi → "D:\D:\a\k\k\..." (dobel).
+    // M83: regex ACTION sekarang di-generate dari tool registry (bukan
+    // hardcode di plan.ts). Cek perilakunya: actionPattern harus kenal
+    // python/node, dan planStep harus parse ACTION python + blok CODE.
+    const { planStep } = await import('../src/plan.ts');
+    const { actionPattern } = await import('../src/core/tool-registry.ts');
+    assert.ok(actionPattern().includes('python') && actionPattern().includes('node'),
+      'actionPattern harus punya python + node');
+    const fakeAsk = async () => 'REASONING: hitung\nACTION: python\nCODE: |\n  print(1+1)';
+    const step = await planStep(fakeAsk, {
+      instruction: 'hitung', fileSnapshot: '', history: [], agentMd: null,
+      recentMemory: null, availableTools: [], webSearchCount: 0,
+    });
+    assert.equal(step.action, 'python');
+    assert.ok((step.code || '').includes('print(1+1)'), 'CODE harus ke-parse');
     const here = path.dirname(fileURLToPath(import.meta.url));
     const src = fs.readFileSync(path.join(here, '../src/plan.ts'), 'utf8');
-    assert.ok(src.includes('python|node'), 'regex ACTION harus punya python|node');
     assert.ok(src.includes('CODE:'), 'harus ada parsing CODE:');
   });
 

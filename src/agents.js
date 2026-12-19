@@ -4,6 +4,7 @@
 // Written by K'
 
 import { ACTION_FORMAT, SYSTEM_PROMPT } from './prompts/system.js';
+import { toolNames } from './core/tool-registry.ts';
 
 /**
  * @typedef {Object} AgentConfig
@@ -19,7 +20,8 @@ import { ACTION_FORMAT, SYSTEM_PROMPT } from './prompts/system.js';
  */
 
 // Aksi yang dikenal parser di src/plan.js (done selalu boleh, tidak perlu dicatat)
-const KNOWN_ACTIONS = ['edit', 'write', 'append', 'mkdir', 'bash', 'python', 'node', 'read', 'list_dir', 'remember', 'mcp_call', 'web_search', 'web_fetch', 'chat', 'delete', 'rename', 'move', 'delegate'];
+// M83: daftar action = dari tool registry (satu sumber, bukan hardcode).
+const KNOWN_ACTIONS = toolNames().filter((n) => n !== 'done');
 
 /** @type {Record<string, AgentConfig>} */
 export const AGENTS = {
@@ -95,7 +97,9 @@ export function validateAgent(agent) {
   if (!Array.isArray(agent.actions) || agent.actions.length === 0) {
     problems.push('actions harus array non-kosong');
   } else {
-    const unknown = agent.actions.filter(a => a !== 'done' && !KNOWN_ACTIONS.includes(a));
+    // M83: validasi live ke tool registry (tool yang baru di-register ikut sah).
+    const liveNames = toolNames();
+    const unknown = agent.actions.filter(a => a !== 'done' && !liveNames.includes(a));
     if (unknown.length) problems.push(`actions mengandung nilai tak dikenal: ${unknown.join(', ')}`);
   }
   if (!(agent.mcpTools === null || Array.isArray(agent.mcpTools))) {

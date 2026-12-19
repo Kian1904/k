@@ -1,5 +1,6 @@
 // src/plan.ts — LLM step planner: bangun prompt, parse balasan jadi action.
 import { SYSTEM_PROMPT } from './prompts/system.js';
+import { actionPattern } from './core/tool-registry.ts';
 import { compactHistory } from './context-compaction.js';
 
 const DEBUG = process.argv.includes('--debug');
@@ -279,7 +280,8 @@ Kerjakan task tersebut sekarang — langsung pilih ACTION yang paling logis.`;
   raw = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
   const reasoningMatch = raw.match(/REASONING:\s*(.*)/);
   const reasoning = reasoningMatch ? reasoningMatch[1].trim() : '';
-  const actionMatch = raw.match(/ACTION:\s*(edit|write|append|mkdir|bash|done|read|list_dir|remember|mcp_call|web_search|web_fetch|chat|delete|rename|move|delegate|python|node)/);
+  // M83: alternation action dari tool registry (bukan hardcode).
+  const actionMatch = raw.match(new RegExp(`ACTION:\\s*(${actionPattern()})`));
        dbg('raw LLM response:', raw.slice(0, 500) + (raw.length > 500 ? '...[truncated]' : ''));
 
   if (!actionMatch) {
@@ -305,7 +307,9 @@ Kerjakan task tersebut sekarang — langsung pilih ACTION yang paling logis.`;
   // Ambil sampai baris kosong/ACTION berikutnya. Label "CODE:" wajib —
   // tanpa itu LLM bisa mengarang kode di ACTION baris.
   if (action === 'python' || action === 'node') {
-    const codeMatch = raw.match(/CODE:\s*\n([\s\S]*)/);
+    // M83: terima juga bentuk `CODE: |` (YAML block scalar) — ini persis yang
+    // ditulis di ACTION_FORMAT, sebelumnya regex ga nerima pipe-nya.
+    const codeMatch = raw.match(/CODE:\s*\|?\s*\n([\s\S]*)/);
     if (!codeMatch) throw stepError(`ACTION ${action} tapi tidak ada CODE.\n`, raw);
     const source = codeMatch[1]
       .replace(/\n\s*(ACTION|REASONING|SUMMARY):.*$/s, '')

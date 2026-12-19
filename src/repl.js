@@ -16,6 +16,7 @@ import { readFileSafe, loadAgentMd } from './utils/fs.js';
 import { handleModel } from './commands/model.ts';
 import { setActiveShell } from './core/active-shell.ts';
 import { handleMemory } from './commands/memory.ts';
+import { handleTools } from './commands/tools.ts';
 import { handleUsage } from './commands/usage.ts';
 import { handleConnect } from './commands/connect.ts';
 import { handleAuth } from './commands/auth.ts'; // BARU
@@ -219,6 +220,13 @@ async function startREPL() {
     if (instruction.toLowerCase().startsWith('/memory')) {
       const arg = instruction.split(' ').slice(1).join(' ').trim();
       await handleMemory(arg);
+      continue;
+    }
+
+    // /tools [filter] — M83: daftar action dari tool registry
+    if (instruction.toLowerCase().startsWith('/tools')) {
+      const arg = instruction.split(' ').slice(1).join(' ').trim();
+      handleTools(arg);
       continue;
     }
 
@@ -509,6 +517,7 @@ async function startREPL() {
         { cmd: '/exit', desc: 'Keluar dari KIANNNNN' },
         { cmd: '/model', desc: 'Lihat atau ganti model AI' },
         { cmd: '/memory', desc: 'Memory graph: status | list <q> | show <id> | evolve | sync' },
+        { cmd: '/tools', desc: 'Daftar action agent (tool registry)' },
         { cmd: '/usage', desc: 'Statistik penggunaan sesi ini' },
         { cmd: '/connect', desc: 'Kelola koneksi MCP (plugin)' },
         { cmd: '/auth', desc: 'Kelola autentikasi & registrasi provider AI (BARU)' },
