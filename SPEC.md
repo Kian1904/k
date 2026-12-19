@@ -201,6 +201,38 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   2×110 detik (praktis ga bisa dipakai via NIM free tier).
 - Auto-forget: episode expired di-purge saat evolve pass; noise filter.
 
+**M80h–M80l — fix TUI + model picker (18 Des, lanjutan):**
+- M80h: **streaming reply lewat streamSink** — `run-casual.js` nulis
+  `process.stdout.write` mentah (ketimpa frame Ink) → reply ga keliatan.
+  `setStreamSink` di ui.js → `shell.api.streamChunk` → state.streaming.
+  `repl.js` juga: `KIANNNNN: response` lewat printAssistantReply.
+- M80i: **/model pick** — picker interaktif di DALAM TUI yang sama
+  (`state.picker` di Shell, bukan Ink instance kedua → ga rebut stdin).
+  Katalog lengkap per provider: `src/core/model-catalog.ts` (live
+  OpenRouter/NVIDIA/Groq + config), model blacklist ga ikut tampil.
+  Navigasi ↑↓/PgUp/PgDn/Tab, filter ketik, Enter pilih, Esc batal.
+  Pilih → simpan `models.<provider>` + primary, tutup, balik layar utama.
+  `src/core/active-shell.ts` (shell global), `picker-handler.ts`.
+- M80i+: **parity Qwen Code** — adaptasi `BaseSelectionList` +
+  `DescriptiveRadioButtonSelect` (Apache-2.0, credit di LICENSE/NOTICE):
+  list radio bernomor, cursor `›`, window scroll, numeric quick-select
+  (ketik "3" → item ke-3), detail panel Modality / Context Window /
+  Base URL / API Key, `MODEL_DIALOG_FIXED_ROWS` + compact dialog
+  (tinggi terminal dari `stdout.rows`, fallback aman 24 baris, min 4 item).
+- M80j: `getModelPrimary()` fallback ke `routing.primary` (sebelumnya null
+  sebelum LLM call pertama → header tanpa model id, picker ga nandain
+  "← dipakai"). Primary konsisten dengan `cascade[0]`.
+- M80k: **Enter ga works di Termux** — Ink `parse-keypress` cuma kenali
+  `\r` sebagai 'return'; on-screen keyboard kirim `\n` (jadi 'enter') /
+  `\r\n` (jadi string kosong). Fix: `src/core/stdin-normalize.ts`
+  (normalizer newline → CR, warisi isTTY/setRawMode, flush CR 30ms) +
+  `isEnterKey()` di Shell.
+- M80l: label `/model` include model id (`GROQ (groq) · qwen/qwen3.8-27b`);
+  `state.provider` = provider key (bukan label).
+- Test baru: test-model-picker-m80i, test-model-picker-qwen-parity,
+  test-stdin-newline-m80k, test-no-cjk-in-source. Suite 1880/0, 127 file.
+  Commit `86e977f`, `8cdce7c`, `731aa96`, `cf53244`.
+
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
 - Selamatkan arsitektur `renderer/Shell.tsx` (dumb shell + ShellApi
