@@ -21,6 +21,7 @@ import { handleUsage } from './commands/usage.ts';
 import { handleConnect } from './commands/connect.ts';
 import { handleAuth } from './commands/auth.ts'; // BARU
 import { isDangerous } from './approval.ts';
+import { createApprovalQueue } from './approval-queue.js';
 import { MODES, normalizeMode, MODE_DESCRIPTIONS } from './modes.js';
 import { createApprovalController, createSessionStats } from './core/repl-session.ts';
 import { handleRollback } from './core/rollback.ts';
@@ -116,13 +117,19 @@ async function startREPL() {
     return new Promise(resolve => rl.question(question, resolve));
   };
 
-  const askApproval = createApprovalController({
+  const approvalController = createApprovalController({
     ask,
     print,
     approvalMode: () => approvalMode,
     sessionAllowed,
     prompt: PROMPT,
   });
+  // M84 (WS-4 paralel wave, sisa): worker squad dalam satu wave jalan paralel
+  // (executePlan pakai Promise.allSettled). Prompt approval-nya harus FIFO —
+  // ask() readline/shell cuma bisa nanya satu-satu; dua worker yang minta izin
+  // barengan bakal rebutan resolver. Telegram udah pakai createApprovalQueue
+  // sejak M28; REPL belum.
+  const askApproval = createApprovalQueue(approvalController);
 
   // Session stats
   const { stats, trackProvider, trackAction } = createSessionStats();

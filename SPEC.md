@@ -295,6 +295,17 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
 - Test: `tests/test-tool-registry-m83.mjs` (22). `test-code-action-m71` diubah
   ke behavioral (parse planStep). Suite 1936 pass / 0 fail, 132 file.
 
+**M84 — paralel wave di REPL: approval diserialkan (WS-4 sisa):**
+- M28 udah bikin executePlan paralel (Promise.allSettled per wave) + approval
+  queue buat Telegram, tapi REPL masih manggil createApprovalController
+  langsung → dua worker satu wave bisa minta approval barengan & rebutan
+  resolver ask() (readline / queue input Ink).
+- Fix: `src/repl.js` bungkus approvalController pakai `createApprovalQueue()`
+  (FIFO). `askApproval` yang dipakai runInstruction + executePlan = hasil queue.
+- Test: `tests/test-repl-approval-queue-m84.mjs` (7) — tanpa queue ask overlap,
+  dengan queue maxActive===1 + FIFO, jawaban tolak diterusin, wiring repl.js.
+  Suite 1943 pass / 0 fail, 133 file.
+
 
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
