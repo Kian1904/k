@@ -1,6 +1,7 @@
 // src/plan.ts — LLM step planner: bangun prompt, parse balasan jadi action.
 import { SYSTEM_PROMPT } from './prompts/system.js';
 import { actionPattern } from './core/tool-registry.ts';
+import { formatMcpToolsForPrompt, MCP_FIRST_RULE } from './core/mcp-tools.ts';
 import { compactHistory } from './context-compaction.js';
 
 const DEBUG = process.argv.includes('--debug');
@@ -243,23 +244,16 @@ export async function planStep(askFn: AskFn, {
   const memoryText = recentMemory && recentMemory.length > 0
   ? recentMemory.map(m => `- [${m.key}]: ${m.value}`).join('\n')
   : '(belum ada memory tersimpan)';
-  const toolsText = availableTools && availableTools.length > 0
-  ? availableTools.map(t => {
-      let line = `- ${t.name}: ${t.description}`;
-      if (t.inputSchema && t.inputSchema.properties) {
-        const params = Object.entries(t.inputSchema.properties).map(([k, v]) => {
-          const req = (t.inputSchema!.required || []).includes(k) ? ' (wajib)' : '';
-          return `${k}${req}: ${v.description || v.type || ''}`;
-        }).join(', ');
-        if (params) line += ` | PARAMS: {${params}}`;
-      }
-      return line;
-    }).join('\n')
-  : null;
+  // M86 (WS-4 T3): MCP tools masuk prompt lewat formatter yang dibatasi
+  // (jumlah tool / panjang deskripsi / total karakter) — sebelumnya map
+  // mentah tanpa cap, schema besar bisa membanjiri konteks. Plus aturan
+  // MCP-first: kalau ada tool MCP yang cocok, model WAJIB mcp_call.
+  const toolsText = formatMcpToolsForPrompt(availableTools);
+  const mcpRule = toolsText ? `\n${MCP_FIRST_RULE}\n` : '';
   const searchLimitWarning = (webSearchCount && webSearchCount >= 2)
     ? `\nPERINGATAN: Kamu sudah melakukan ${webSearchCount} kali web_search. Maksimal 2 kali. JANGAN pilih ACTION: web_search lagi. Pilih ACTION: done atau action lain.\n`
     : '';
-  const userPrompt = `Task: ${instruction}: ${toolsText ? `\nMCP Tools yang tersedia:\n${toolsText}\n` : ''}
+  const userPrompt = `Task: ${instruction}: ${toolsText ? `\nMCP Tools yang tersedia:\n${toolsText}\n${mcpRule}` : ''}
 
 
  Isi file saat ini (kalau relevan):

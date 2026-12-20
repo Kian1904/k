@@ -10,6 +10,9 @@ import { executeBash } from './core/execution/bash.ts';
 import { executeSafeMutation, executeDestructive, lintWrittenFile } from './core/execution/files.ts';
 import { executeSearch, executeFetch } from './core/execution/web.ts';
 import { executeMcp } from './core/execution/mcp.ts';
+import { isUnknownMcpToolError, refreshMcpPoolOnce, mcpToolNames } from './core/mcp-tools.ts';
+import { discoverTools } from '../mcp/client.js';
+import { filterToolsForAgent } from './agents.js';
 import { focusWebText } from './web-fetch.js';
 import { verifyAction } from './verifier.ts';
 import { print, printBlock, sep, blank, actionIndicator } from './ui.js';
@@ -137,7 +140,8 @@ export async function runTask(
     }
   }
   const runtimeConfig = createTaskRuntimeConfig({ agentConfig, agentMd, availableTools, contract } as any) as any;
-  const { maxLoops, budget, toolsForAgent, allowedActions } = runtimeConfig;
+  const { maxLoops, budget, allowedActions } = runtimeConfig;
+  let toolsForAgent = runtimeConfig.toolsForAgent;
   let systemPromptOverride = runtimeConfig.systemPromptOverride;
   if (contract.acceptance.length > 0) {
     print('info', `Kontrak task: ${contract.acceptance.length} kriteria (risk: ${contract.risk})`);
@@ -446,7 +450,22 @@ export async function runTask(
       print('mcp', `Memanggil tool: ${step.tool}`);
       try {
         const mcpRequest = buildMcpRequest(step.tool as string, step.toolArgs);
-        const result = await executeMcp(mcpRequest.tool, mcpRequest.args, toolsForAgent);
+        let result: string;
+        try {
+          result = await executeMcp(mcpRequest.tool, mcpRequest.args, toolsForAgent);
+        } catch (err: any) {
+          // M86: pool bisa basi (server MCP reconnect / tool baru). Kalau model
+          // nyebut tool yang tidak ada di pool → discover ulang SEKALI, coba lagi.
+          if (!isUnknownMcpToolError(err?.message)) throw err;
+          const refreshed = await refreshMcpPoolOnce(toolsForAgent as any, (agentConfig as any)?.mcpTools ?? null, {
+            discover: () => discoverTools() as any,
+            filter: (tools, allow) => filterToolsForAgent(tools as any, allow as any) as any,
+          });
+          if (!refreshed.refreshed) throw err;
+          toolsForAgent = refreshed.tools as any;
+          print('info', `MCP pool di-refresh: ${toolsForAgent.length} tool.`);
+          result = await executeMcp(mcpRequest.tool, mcpRequest.args, toolsForAgent);
+        }
         print('mcp', 'Hasil:');
         printBlock(result.slice(0, 2500) + (result.length > 500 ? '...' : ''));
         pushHistory(buildMcpHistory(step.tool as string, wrapUntrusted(result, 'mcp_call', step.tool)));
@@ -455,7 +474,13 @@ export async function runTask(
         }
       } catch (err: any) {
         print('mcp_err', err.message);
-        pushHistory(historyError('mcp_call', err.message, { tool: step.tool, result: `ERROR: ${err.message}` }));
+        // M86: pesan error dikasih nama tool yang tersedia — biar model bisa
+        // memperbaiki nama toolnya di langkah berikutnya, bukan nyoba ngulang.
+        const poolNames = mcpToolNames(toolsForAgent as any);
+        const hint = poolNames.length
+          ? ` Tool MCP tersedia: ${poolNames.slice(0, 30).join(', ')}${poolNames.length > 30 ? ', …' : ''}.`
+          : ' (tidak ada MCP tool aktif)';
+        pushHistory(historyError('mcp_call', `${err.message}${hint}`, { tool: step.tool, result: `ERROR: ${err.message}` }));
         if (threadId) {
           logStep({ threadId, role: 'assistant', content: `Tool error: ${step.tool}\nError: ${err.message}`, actionType: 'mcp_call', detail: { tool: step.tool, error: err.message }, reasoning: step.reasoning });
         }

@@ -230,10 +230,10 @@ async function startREPL() {
       continue;
     }
 
-    // /tools [filter] — M83: daftar action dari tool registry
+    // /tools [filter|mcp] — M83: daftar action dari tool registry (+ MCP pool, M86)
     if (instruction.toLowerCase().startsWith('/tools')) {
       const arg = instruction.split(' ').slice(1).join(' ').trim();
-      handleTools(arg);
+      handleTools(arg, availableTools);
       continue;
     }
 

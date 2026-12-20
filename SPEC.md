@@ -318,6 +318,25 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
 - Test: `tests/test-large-task-batch-m85.mjs` (12) + `test-orchestrator-plan`
   diupdate (5 task valid, 13 ditolak). Suite 1956 pass / 0 fail, 134 file.
 
+**M86 — MCP-first (WS-4 T3): MCP tools jadi first-class di prompt + pool refresh:**
+- Sebelumnya daftar MCP tool di prompt di-map mentah tanpa batas (jumlah tool,
+  panjang deskripsi, total karakter) dan tidak ada instruksi untuk pakai MCP —
+  model cenderung mengerjakan ulang fungsinya pakai bash/web.
+- `src/core/mcp-tools.ts` (BARU): `formatMcpToolsForPrompt` — cap default
+  24 tool / 180 char deskripsi / 12 param / 6000 char total; sisanya diringkas
+  "… dan N tool lain". `MCP_FIRST_RULE`: kalau ada MCP tool yang cocok dengan
+  kebutuhan → WAJIB `ACTION: mcp_call`, bukan bash/web_fetch; built-in cuma
+  kalau tidak ada yang cocok.
+- `src/plan.ts`: pakai formatter + aturan MCP-FIRST di user prompt (cuma kalau
+  ada tool MCP).
+- `src/run-task.ts`: `mcp_call` ke tool yang tidak ada di pool → refresh pool
+  SEKALI lewat `refreshMcpPoolOnce` (`discoverTools` + `filterToolsForAgent`,
+  hormati `agentConfig.mcpTools`) lalu coba lagi; kalau masih gagal, pesan error
+  menyebut nama tool yang tersedia. Refresh → pool baru ikut prompt langkah
+  berikutnya.
+- `/tools` sekarang juga nampilin MCP pool; `/tools mcp` = daftar MCP saja.
+- Test: `tests/test-mcp-first-m86.mjs` (27). Suite 1983 pass / 0 fail, 135 file.
+
 
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
@@ -386,6 +405,8 @@ daftar action hard-code di prompt (tool baru = edit prompt + parser).
   masuk prompt. (bisa masuk v0.1 kalau kuat, boleh ke v0.2)
 - **T3 — MCP-first expansion**: tool berat/eksternal tetap lewat MCP
   (pola instabox sudah jalan). Built-in hanya untuk yang murah & lokal.
+  **✅ selesai (M86)** — MCP tools first-class di prompt (formatter dibatasi),
+  aturan MCP-FIRST, refresh pool sekali kalau tool tak dikenal, `/tools mcp`.
 
 ## Keputusan Arsitektur (FINAL, jangan didebat ulang tanpa alasan baru)
 
