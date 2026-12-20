@@ -17,9 +17,9 @@ const check = (label, cond) => {
 };
 
 // ── 1. Registry isi lengkap ────────────────────────────────────────────────
-check('registry punya 19 tool (18 action + done)', listTools().length === 19);
+check('registry punya 23 tool (22 action + done)', listTools().length === 23);
 check('semua KNOWN_ACTIONS ada di registry', KNOWN_ACTIONS.every(n => toolNames().includes(n)));
-check('KNOWN_ACTIONS.length === 18 (done ga dihitung)', KNOWN_ACTIONS.length === 18);
+check('KNOWN_ACTIONS.length === 22 (done ga dihitung)', KNOWN_ACTIONS.length === 22);
 check('getTool("python") ada', !!getTool('python') && getTool('python').group === 'exec');
 check('getTool nama ngawur -> undefined', getTool('ngawur') === undefined);
 check('semua tool punya group + summary', listTools().every(t => t.group && t.summary));

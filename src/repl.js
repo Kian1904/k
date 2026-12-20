@@ -132,6 +132,14 @@ async function startREPL() {
   // sejak M28; REPL belum.
   const askApproval = createApprovalQueue(approvalController);
 
+  // M91: action `ask_user` — tanya user di tengah task (pakai jalur input yang sama).
+  const askUser = (question, options) => {
+    const optText = Array.isArray(options) && options.length
+      ? `\n${options.map((o, k) => `${k + 1}. ${o}`).join('\n')}`
+      : '';
+    return ask(`\n❓ ${question}${optText}\n> `);
+  };
+
   // M87 (WS-1 sisa M76): auto-sync memory berkala. taskBusy=true selama task /
   // plan / squad jalan → scheduler nunggu, ga rebutan sama kerjaan utama.
   let taskBusy = false;
@@ -643,7 +651,7 @@ async function startREPL() {
         continue;
       }
       if (decision === 'fallback') {
-        await withBusy(() => runInstruction(taskText, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval));
+        await withBusy(() => runInstruction(taskText, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval, askUser));
         continue;
       }
 
@@ -810,7 +818,7 @@ async function startREPL() {
       }
       const cont = await ask('  Mau lanjut eksekusi task? (y/n): ');
       if (cont.trim().toLowerCase() === 'y') {
-        await withBusy(() => runInstruction(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval));
+        await withBusy(() => runInstruction(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval, askUser));
       }
     }
     else {
@@ -822,7 +830,7 @@ async function startREPL() {
       if (shell) shell.api.setStatus('bekerja...');
 
       try {
-        await withBusy(() => runInstruction(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval));
+        await withBusy(() => runInstruction(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval, askUser));
       } finally {
         if (shell) shell.api.setBusy(false);
         updateCtxIndicator(threadId);

@@ -119,10 +119,11 @@ export async function runInstruction(
   trackProvider: ((provider: string | null) => void) | null,
   trackAction: ((action: string) => void) | null,
   isDangerous: (command: string) => boolean,
-  askApproval: ApprovalAskFn
+  askApproval: ApprovalAskFn,
+  askUser?: (question: string, options?: string[]) => Promise<string>
 ): Promise<string> {
   const agent = getActiveAgent();
-  return runTask(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval, agent);
+  return runTask(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval, agent, askUser);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

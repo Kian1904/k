@@ -67,6 +67,14 @@ export function summarizeEntry(h, idx) {
       return `Langkah ${n}: USER_CONDITION — ${String(h.condition || '').slice(0, 300)}`;
     case 'note':
       return `Langkah ${n}: NOTE — ${String(h.text || h.note || '').slice(0, 200)}`;
+    case 'glob':
+      return `Langkah ${n}: GLOB "${String(h.pattern || '').slice(0, 60)}" (${Number(h.total ?? (h.matches || []).length)} file)`;
+    case 'grep':
+      return `Langkah ${n}: GREP "${String(h.pattern || '').slice(0, 60)}" (${Number(h.total ?? (h.matches || []).length)} match)`;
+    case 'todo':
+      return `Langkah ${n}: TODO (${(h.items || []).filter((x) => x.done).length}/${(h.items || []).length} selesai)`;
+    case 'ask_user':
+      return `Langkah ${n}: ASK_USER "${String(h.question || '').slice(0, 80)}" — jawaban: "${String(h.answer || '').slice(0, 120)}"`;
     default:
       return `Langkah ${n}: ${String(h.action || 'unknown').toUpperCase()} ${h.target || ''}`.trim();
   }

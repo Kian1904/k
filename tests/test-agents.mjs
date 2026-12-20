@@ -24,7 +24,7 @@ console.log('\n[2] Compose prompt per agent');
 const researcherPrompt = composeAgentPrompt(AGENTS.researcher, null);
 check('researcher prompt memuat persona', researcherPrompt.includes('RESEARCHER'));
 check('researcher prompt memuat ACTION_FORMAT', researcherPrompt.includes('ACTION: edit') && researcherPrompt.includes('ACTION: web_search'));
-check('researcher prompt membatasi aksi', researcherPrompt.includes('HANYA: read, list_dir, web_search, web_fetch, chat, remember'));
+check('researcher prompt membatasi aksi', researcherPrompt.includes('HANYA: read, list_dir, glob, grep, web_search, web_fetch, todo, ask_user, chat, remember'));
 check('researcher prompt memuat aturan search', researcherPrompt.includes('web_fetch') && researcherPrompt.includes('pilih langkah yang paling masuk akal'));
 
 const coderPrompt = composeAgentPrompt(AGENTS.coder, null);
@@ -63,10 +63,12 @@ console.log('\n[6] Batas aksi diketahui parser');
 // jumlahnya, tapi: setiap aksi yang dibolehkan ke agent HARUS dikenali parser.
 // Kalau ada yang kelewat, agent bakal "boleh" melakukan sesuatu yang parse-nya
 // ditolak diam-diam.
-check('KNOWN_ACTIONS: 18 aksi (termasuk python/node) + delegate',
-  KNOWN_ACTIONS.length === 18, `dapat ${KNOWN_ACTIONS.length}`);
+check('KNOWN_ACTIONS: 22 aksi (termasuk python/node, glob/grep/todo/ask_user) + delegate',
+  KNOWN_ACTIONS.length === 22, `dapat ${KNOWN_ACTIONS.length}`);
 check('python/node dikenal sebagai action agent (M82)',
   ['python', 'node'].every(a => KNOWN_ACTIONS.includes(a)));
+check('glob/grep/todo/ask_user dikenal sebagai action agent (M91)',
+  ['glob', 'grep', 'todo', 'ask_user'].every(a => KNOWN_ACTIONS.includes(a)));
 check('coder boleh python/node (M82)',
   ['python', 'node'].every(a => AGENTS.coder.actions.includes(a)));
 check('aksi destruktif dikenal parser',

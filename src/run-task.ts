@@ -40,6 +40,9 @@ import { discoverWorkspaceRoot, getWorkspaceRoot, resolveWorkspacePath } from '.
 import { createTaskRuntimeConfig } from './core/task-config.ts';
 import { checkAllowedAction } from './core/action-policy.ts';
 import { executeRead, executeListDir } from './core/execution/read.ts';
+import { globFiles } from './core/execution/glob.ts';
+import { grepFiles } from './core/execution/grep.ts';
+import { formatTodoList, todoSummary } from './core/todo-list.ts';
 import { executeRemember } from './core/execution/memory.ts';
 import { buildBashHistory, formatBashOutput } from './core/bash-actions.ts';
 import { buildMutationPlan, buildMutationHistory } from './core/file-mutation.ts';
@@ -96,7 +99,8 @@ export async function runTask(
   trackAction: ((action: string) => void) | null,
   isDangerous: (command: string) => boolean,
   askApproval: ApprovalAskFn,
-  agentConfig: RunTaskAgentConfig | null = null
+  agentConfig: RunTaskAgentConfig | null = null,
+  askUser?: (question: string, options?: string[]) => Promise<string>
 ): Promise<string> {
   discoverWorkspaceRoot(process.cwd(), { preferStart: true });
   if (stats) stats.tasks++;
@@ -126,6 +130,8 @@ export async function runTask(
     // biarkan pakai getRecentDecisions
   }
   let webSearchCount = 0;
+  // M91: checklist langkah kerja task ini (action `todo`).
+  let todoItems: Array<{ text: string; done: boolean }> = [];
 
   // --- Konfigurasi agent (null = generic, perilaku lama persis) ---
   if (agentConfig?.environment) {
@@ -393,6 +399,84 @@ export async function runTask(
       pushHistory(buildListHistory(dir, listing));
       if (threadId) {
         logStep({ threadId, role: 'assistant', content: `Listed directory: ${dir}\n${listing}`, actionType: 'list_dir', reasoning: step.reasoning });
+      }
+      continue;
+    }
+
+    // --- GLOB (M91) ---
+    if (step.action === 'glob') {
+      actionIndicator('glob', step.pattern);
+      const prefix = step.path && step.path !== '.' ? `${String(step.path).replace(/[\\/]+$/, '')}/` : '';
+      const g = globFiles(`${prefix}${String(step.pattern || '')}`, { base: getWorkspaceRoot() });
+      if (!g.ok) {
+        print('glob', `error: ${g.error}`);
+        pushHistory(historyError('glob', g.error || 'glob gagal', { pattern: step.pattern }));
+        consecutiveFailures++;
+        continue;
+      }
+      const body = g.matches.length ? g.matches.join('\n') : '(tidak ada file yang cocok)';
+      print('glob', `${g.total} file${g.truncated ? ` (ditampilkan ${g.matches.length})` : ''}`);
+      printBlock(body);
+      pushHistory({ action: 'glob', pattern: step.pattern, matches: g.matches, total: g.total, truncated: g.truncated, approved: true });
+      if (threadId) {
+        logStep({ threadId, role: 'assistant', content: `Glob ${step.pattern}: ${body}`, actionType: 'glob', reasoning: step.reasoning });
+      }
+      continue;
+    }
+
+    // --- GREP (M91) ---
+    if (step.action === 'grep') {
+      actionIndicator('grep', step.pattern);
+      const gr = grepFiles(String(step.pattern || ''), { base: getWorkspaceRoot(), path: step.path, include: step.include });
+      if (!gr.ok) {
+        print('grep', `error: ${gr.error}`);
+        pushHistory(historyError('grep', gr.error || 'grep gagal', { pattern: step.pattern }));
+        consecutiveFailures++;
+        continue;
+      }
+      const body = gr.matches.length ? gr.matches.map((m) => `${m.file}:${m.line}: ${m.text}`).join('\n') : '(tidak ada yang cocok)';
+      print('grep', `${gr.total} match${gr.truncated ? ` (ditampilkan ${gr.matches.length})` : ''}`);
+      printBlock(body);
+      pushHistory({ action: 'grep', pattern: step.pattern, matches: gr.matches, total: gr.total, truncated: gr.truncated, approved: true });
+      if (threadId) {
+        logStep({ threadId, role: 'assistant', content: `Grep ${step.pattern}:\n${body}`, actionType: 'grep', reasoning: step.reasoning });
+      }
+      continue;
+    }
+
+    // --- TODO (M91) ---
+    if (step.action === 'todo') {
+      actionIndicator('todo', todoSummary(Array.isArray(step.todos) ? step.todos : []));
+      todoItems = Array.isArray(step.todos) ? step.todos : [];
+      const text = formatTodoList(todoItems);
+      print('todo', todoSummary(todoItems));
+      printBlock(text);
+      pushHistory({ action: 'todo', items: todoItems, approved: true });
+      if (threadId) {
+        logStep({ threadId, role: 'assistant', content: `TODO plan:\n${text}`, actionType: 'todo', reasoning: step.reasoning });
+      }
+      continue;
+    }
+
+    // --- ASK_USER (M91) ---
+    if (step.action === 'ask_user') {
+      actionIndicator('ask_user', step.question);
+      const question = String(step.question || '').trim();
+      print('ask', question);
+      if (step.options && step.options.length) {
+        printBlock(step.options.map((o, k) => `${k + 1}. ${o}`).join('\n'));
+      }
+      let answer = '';
+      if (typeof askUser === 'function') {
+        try { answer = String(await askUser(question, step.options || [])).trim(); } catch { answer = ''; }
+      }
+      if (!answer) {
+        answer = '(user tidak menjawab — lanjut dengan asumsi paling masuk akal, sebutkan asumsimu di SUMMARY)';
+      }
+      print('answer', answer);
+      pushHistory({ action: 'ask_user', question, options: step.options || [], answer, approved: true });
+      if (threadId) {
+        logStep({ threadId, role: 'assistant', content: `Ask user: ${question}\nAnswer: ${answer}`, actionType: 'ask_user', reasoning: step.reasoning });
       }
       continue;
     }

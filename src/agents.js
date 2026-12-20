@@ -33,7 +33,7 @@ export const AGENTS = {
 Kamu READ-ONLY — DILARANG mengubah file, menjalankan command, atau menyentuh MCP.
 Kalau task butuh edit/bash, itu bukan tugasmu: selesai dengan SUMMARY yang menjelaskan temuan
 risetmu, jangan memaksakan aksi di luar kapasitasmu.`,
-    actions: ['read', 'list_dir', 'web_search', 'web_fetch', 'chat', 'remember'],
+    actions: ['read', 'list_dir', 'glob', 'grep', 'web_search', 'web_fetch', 'todo', 'ask_user', 'chat', 'remember'],
     mcpTools: [],      // tanpa MCP
     maxLoops: 12,
     search: true,
@@ -51,7 +51,7 @@ selesaikan bagian yang bisa kamu kerjakan, lalu SUMMARY jelaskan asumsi yang kam
 Utamakan edit yang benar dan verifikasi lewat bash sebelum bilang done.
 Buat hitung/olah data pakai ACTION: python (atau node kalau python ga cocok) — jangan
 paksa bash buat aritmatika; hasil WAJIB di-print.`,
-    actions: ['read', 'list_dir', 'edit', 'write', 'append', 'mkdir', 'bash', 'python', 'node', 'mcp_call', 'chat', 'remember', 'delegate'],
+    actions: ['read', 'list_dir', 'glob', 'grep', 'edit', 'write', 'append', 'mkdir', 'bash', 'python', 'node', 'mcp_call', 'todo', 'ask_user', 'chat', 'remember', 'delegate'],
     mcpTools: null,    // semua MCP tool
     maxLoops: 25,
     search: false,
@@ -67,7 +67,7 @@ Kamu READ-ONLY terhadap kode — DILARANG ACTION: edit.
 Kamu boleh read, list_dir, dan bash (khusus untuk menjalankan test/lint/cek, BUKAN untuk merubah).
 FINDINGS diurutkan: BLOCKER > WARNING > NIT. Tiap temuan sertakan path file dan alasan singkat.
 Selesai dengan SUMMARY berisi daftar temuan, atau "tidak ada temuan signifikan".`,
-    actions: ['read', 'list_dir', 'bash', 'chat'],
+    actions: ['read', 'list_dir', 'glob', 'grep', 'bash', 'todo', 'ask_user', 'chat'],
     mcpTools: [],      // tanpa MCP
     maxLoops: 12,
     search: false,

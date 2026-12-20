@@ -162,6 +162,27 @@ ACTION: list_dir
 TARGET: <path direktori, atau . untuk current directory>`,
   },
   {
+    name: 'glob',
+    summary: 'Cari file berdasarkan pola nama/path (contoh **/*.ts)',
+    group: 'file',
+    format: `Format glob (cari file berdasar pola nama — gak buka isi):
+REASONING: <alasan singkat>
+ACTION: glob
+PATTERN: <pola glob, contoh: **/*.ts atau src/**/*.js>
+PATH: <opsional: direktori awal, default .>`,
+  },
+  {
+    name: 'grep',
+    summary: 'Cari teks/regex di dalam file (hasil: file:baris: teks)',
+    group: 'file',
+    format: `Format grep (cari teks atau regex di dalam file):
+REASONING: <alasan singkat>
+ACTION: grep
+PATTERN: <teks atau regex yang dicari; case-sensitive>
+PATH: <opsional: file atau direktori, default .>
+INCLUDE: <opsional: filter file, contoh: *.ts>`,
+  },
+  {
     name: 'done',
     summary: 'Selesai — wajib SUMMARY',
     group: 'meta',
@@ -232,6 +253,27 @@ URL: <URL http/https dari hasil web_search>`,
 REASONING: <alasan singkat>
 ACTION: chat
 REPLY: <balasan kamu>`,
+  },
+  {
+    name: 'todo',
+    summary: 'Tulis checklist langkah kerja task ini (status [x] = selesai)',
+    group: 'meta',
+    format: `Format todo (checklist langkah kerja buat task ini; pakai [x] untuk yang sudah selesai):
+REASONING: <alasan singkat>
+ACTION: todo
+ITEMS: |
+  - <langkah 1>
+  - <langkah 2>`,
+  },
+  {
+    name: 'ask_user',
+    summary: 'Tanya user kalau instruksi ambigu / butuh keputusan',
+    group: 'meta',
+    format: `Format ask_user (tanya user kalau instruksi ambigu atau butuh keputusan yang cuma user yang tahu):
+REASONING: <alasan singkat>
+ACTION: ask_user
+QUESTION: <pertanyaan singkat dan jelas>
+OPTIONS: <opsional: pilihan jawaban dipisah |>`,
   },
 ];
 

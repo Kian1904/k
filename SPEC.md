@@ -397,6 +397,22 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   (setelah ada bukti write+read — done tanpa bukti ditolak contract gate).
 - 22 pass, 0 fail, 0 skip (Termux; python ada). Suite 2063 pass / 0 fail, 139 file.
 
+**M91 — 4 core tools baru: `glob`, `grep`, `todo`, `ask_user` (22 action + done):**
+- `glob` — cari file berdasar pola nama (`src/core/execution/glob.ts`, globToRegExp
+  sendiri: `*`, `**`, `?`, `{a,b}`; skip node_modules/.git; isSafePath; limit 200).
+- `grep` — cari teks/regex di file (`src/core/execution/grep.ts`; fallback literal
+  kalau regex invalid; `INCLUDE` filter; skip binary / >1 MB; limit 80).
+- `todo` — checklist langkah kerja (`src/core/todo-list.ts`; `[x]` = selesai;
+  state per-task di runTask; ikut masuk history).
+- `ask_user` — tanya user di tengah task: `runTask(..., askUser?)` (arg ke-11) ←
+  `runInstruction(..., askUser?)` (arg ke-10) ← REPL pakai `ask()`; tanpa
+  callback → lanjut dengan asumsi.
+- Registry 23 tool (22 action + done); `KNOWN_ACTIONS` 22; hint retry
+  `planStepWithRetry` sekarang dari `toolNames()` (bukan list hardcode).
+- Agents: researcher/coder/reviewer dapat glob/grep/todo/ask_user.
+- `buildHistoryText` + `summarizeEntry` (context-compaction) nampilin 4 action baru.
+- Test: `tests/test-core-tools-m91.mjs` — 46 pass, 0 fail. Suite 2110 pass / 0 fail, 140 file.
+
 
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.

@@ -1,7 +1,8 @@
 // src/plan.ts — LLM step planner: bangun prompt, parse balasan jadi action.
 import { SYSTEM_PROMPT } from './prompts/system.js';
-import { actionPattern } from './core/tool-registry.ts';
+import { actionPattern, toolNames } from './core/tool-registry.ts';
 import { formatMcpToolsForPrompt, MCP_FIRST_RULE } from './core/mcp-tools.ts';
+import { parseTodoItems } from './core/todo-list.ts';
 import { compactHistory } from './context-compaction.js';
 
 const DEBUG = process.argv.includes('--debug');
@@ -19,7 +20,7 @@ export type PlanActionName =
   | 'edit' | 'write' | 'append' | 'mkdir' | 'bash' | 'done' | 'read'
   | 'list_dir' | 'remember' | 'mcp_call' | 'web_search' | 'web_fetch'
   | 'chat' | 'delete' | 'rename' | 'move' | 'delegate'
-  | 'python' | 'node';
+  | 'python' | 'node' | 'glob' | 'grep' | 'todo' | 'ask_user';
 
 /**
  * Satu langkah hasil parse balasan LLM. Field opsional karena isinya
@@ -47,6 +48,17 @@ export interface PlanStep {
   task?: string;
   content?: string;
   new_content?: string;
+  /** M91 — glob/grep: pola pencarian. */
+  pattern?: string;
+  /** M91 — glob/grep: direktori/file target (opsional). */
+  path?: string;
+  /** M91 — grep: filter nama file (opsional, mis. *.ts). */
+  include?: string;
+  /** M91 — todo: daftar langkah. */
+  todos?: import('./core/todo-list.ts').TodoItem[];
+  /** M91 — ask_user. */
+  question?: string;
+  options?: string[];
 }
 
 /**
@@ -157,7 +169,7 @@ export async function planStepWithRetry(
         systemPromptOverride: [
           ctx.systemPromptOverride || '',
           `\n\n[SISTEM: Balasan sebelumnya GAGAL diparse. MASALAHNYA: ${lastError.split('\n')[0]}`,
-          'Kamu WAJIB balas dengan format yang bener, mulai dengan baris REASONING: lalu ACTION: (satu dari: read, list_dir, edit, write, append, mkdir, delete, rename, move, bash, web_search, web_fetch, mcp_call, remember, chat, done).',
+          `Kamu WAJIB balas dengan format yang bener, mulai dengan baris REASONING: lalu ACTION: (satu dari: ${toolNames().join(', ')}).`,
           'JANGAN balas dengan kalimat pembuka, penjelasan, atau markdown. Langsung formatnya.' + prev + ']',
         ].join(''),
       };
@@ -195,6 +207,24 @@ export function buildHistoryText(history: PlanHistoryEntry[]): string {
     }
     if (h.action === 'note') {
       return `Langkah ${i + 1}: [CATATAN] "${h.text}"`;
+    }
+    if (h.action === 'glob') {
+      const m = (h.matches as string[] | undefined) || [];
+      const total = Number(h.total ?? m.length);
+      return `Langkah ${i + 1}: GLOB "${h.pattern}" — ${total} file${m.length ? ':\n' + m.slice(0, 40).join('\n') + (m.length > 40 ? '\n...' : '') : ' (tidak ada yang cocok)'}`;
+    }
+    if (h.action === 'grep') {
+      const mm = (h.matches as Array<{ file: string; line: number; text: string }> | undefined) || [];
+      const shown = mm.slice(0, 30).map((m) => `${m.file}:${m.line}: ${m.text}`).join('\n');
+      return `Langkah ${i + 1}: GREP "${h.pattern}" — ${Number(h.total ?? mm.length)} match${mm.length ? ':\n' + shown + (mm.length > 30 ? '\n...' : '') : ' (tidak ada yang cocok)'}`;
+    }
+    if (h.action === 'todo') {
+      const items = (h.items as Array<{ text: string; done: boolean }> | undefined) || [];
+      const done = items.filter((x) => x.done).length;
+      return `Langkah ${i + 1}: TODO (${done}/${items.length} selesai)\n${items.map((it, k) => `${it.done ? '[x]' : '[ ]'} ${k + 1}. ${it.text}`).join('\n')}`;
+    }
+    if (h.action === 'ask_user') {
+      return `Langkah ${i + 1}: ASK_USER "${h.question}" — jawaban user: "${h.answer || '(tidak dijawab)'}"`;
     }
     if (!h.approved) {
       const cmd = h.command ? `BASH "${h.command}"` : `${String(h.action || 'aksi').toUpperCase()}`;
@@ -376,6 +406,45 @@ Kerjakan task tersebut sekarang — langsung pilih ACTION yang paling logis.`;
     const urlMatch = raw.match(/URL:\s*(https?:\/\/\S+)/i);
     if (!urlMatch) throw stepError(`ACTION web_fetch tapi tidak ada URL.\n`, raw);
     return { action, reasoning, url: urlMatch[1].trim() };
+  }
+
+  if (action === 'glob') {
+    const patternMatch = raw.match(/PATTERN:\s*(.*)/);
+    if (!patternMatch || !patternMatch[1].trim()) throw stepError('ACTION glob tapi tidak ada PATTERN.\n', raw);
+    const pathMatch = raw.match(/PATH:\s*(.*)/);
+    const step: PlanStep = { action, reasoning, pattern: patternMatch[1].trim() };
+    if (pathMatch && pathMatch[1].trim()) step.path = pathMatch[1].trim();
+    return step;
+  }
+
+  if (action === 'grep') {
+    const patternMatch = raw.match(/PATTERN:\s*(.*)/);
+    if (!patternMatch || !patternMatch[1].trim()) throw stepError('ACTION grep tapi tidak ada PATTERN.\n', raw);
+    const step: PlanStep = { action, reasoning, pattern: patternMatch[1].trim() };
+    const pathMatch = raw.match(/PATH:\s*(.*)/);
+    if (pathMatch && pathMatch[1].trim()) step.path = pathMatch[1].trim();
+    const incMatch = raw.match(/INCLUDE:\s*(.*)/);
+    if (incMatch && incMatch[1].trim()) step.include = incMatch[1].trim();
+    return step;
+  }
+
+  if (action === 'todo') {
+    const idx = raw.search(/ITEMS:/);
+    if (idx === -1) throw stepError('ACTION todo tapi tidak ada ITEMS.\n', raw);
+    let block = raw.slice(idx + 'ITEMS:'.length).replace(/^\s*\|?\s*\r?\n?/, '');
+    block = block.split(/\r?\n(?=[A-Z][A-Z_]{2,}:\s)/)[0];
+    const todos = parseTodoItems(block);
+    if (!todos.length) throw stepError('ACTION todo tapi ITEMS kosong.\n', raw);
+    return { action, reasoning, todos };
+  }
+
+  if (action === 'ask_user') {
+    const qMatch = raw.match(/QUESTION:\s*(.*)/);
+    if (!qMatch || !qMatch[1].trim()) throw stepError('ACTION ask_user tapi tidak ada QUESTION.\n', raw);
+    const optMatch = raw.match(/OPTIONS:\s*(.*)/);
+    const options = optMatch ? optMatch[1].split('|').map((s) => s.trim()).filter(Boolean) : [];
+    const step: PlanStep = { action, reasoning, question: qMatch[1].trim(), options };
+    return step;
   }
 
   if (action === 'chat') {
