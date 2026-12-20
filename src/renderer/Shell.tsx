@@ -200,6 +200,8 @@ export function Shell({
       picker={state.picker}
       currentProvider={state.provider}
       currentModel={state.currentModel}
+      providerMeta={state.providerMeta}
+      availableHeight={termHeight}
     />
   ) : (
     <>

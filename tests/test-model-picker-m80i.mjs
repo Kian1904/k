@@ -140,6 +140,27 @@ async function main() {
     );
   });
 
+  await test('picker: /model tanpa arg → picker interaktif (bukan daftar provider statis)', async () => {
+    const src = fs.readFileSync('src/commands/model.ts', 'utf8');
+    assert.ok(src.includes("arg === 'pick' || arg === 'choose'") && src.includes('!arg'), 'no-arg ikut branch picker');
+    assert.ok(src.includes('await pickModelInteractively();'), 'panggil pickModelInteractively');
+  });
+
+  await test('picker: dialog nampilin nomor + detail (Modality/Context Window/Base URL/API Key)', async () => {
+    const src = fs.readFileSync('src/renderer/DialogManager.tsx', 'utf8');
+    assert.ok(src.includes('showNumbers={true}'), 'list bernomor (quick-select angka)');
+    assert.ok(src.includes('DescriptiveRadioButtonSelect'), 'pakai list radio Qwen-style');
+    assert.ok(src.includes('label="Modality"'), 'detail Modality');
+    assert.ok(src.includes('label="Context Window"'), 'detail Context Window');
+    assert.ok(src.includes('label="Base URL"'), 'detail Base URL');
+    assert.ok(src.includes('label="API Key"'), 'detail API Key');
+  });
+
+  await test('/model list: label provider ikut model id', async () => {
+    const src = fs.readFileSync('src/commands/model.ts', 'utf8');
+    assert.ok(src.includes('${p.label} · ${modelById[p.key]}'), 'label + model id');
+  });
+
   console.log(`\n=== TOTAL: ${pass} pass, ${fail} fail ===`);
   process.exit(fail > 0 ? 1 : 0);
 }

@@ -114,20 +114,29 @@ export async function handleModel(arg?: string): Promise<void> {
   const providers: ProviderNameEntry[] = PROVIDER_NAMES;
   const current = getModelPrimary();
 
-  if (!arg || arg === 'list') {
-    print('model', 'Provider yang ada:');
-    printList(providers, current ?? undefined);
-    if (current) print('model', `Aktif: ${current}`);
-    else print('model', 'pakai model default, you bitch!');
-    print('info', 'Pilih model: /model pick   (mode interaktif, semua model yang lo punya)');
+  if (!arg || arg === 'pick' || arg === 'choose') {
+    // Default sekarang: langsung buka picker interaktif (katalog lengkap).
+    await pickModelInteractively();
     return;
   }
 
-  // M80i — mode interaktif: pilih model dari KATALOG LENGKAP (bukan cuma
-  // daftar provider). Picker jalan di Ink instance sendiri; setelah selesai
-  // user balik ke layar utama.
-  if (arg === 'pick' || arg === 'choose') {
-    await pickModelInteractively();
+  if (arg === 'list') {
+    // Daftar teks biasa — tampilkan model id yang lagi dipakai tiap provider.
+    let modelById: Record<string, string> = {};
+    try {
+      const { loadProviders } = await import('../providers-registry.ts');
+      for (const p of loadProviders()) modelById[p.name] = p.model;
+    } catch { /* registry ga siap */ }
+    print('model', 'Provider yang ada:');
+    printList(
+      providers.map((p) => ({
+        ...p,
+        label: modelById[p.key] ? `${p.label} · ${modelById[p.key]}` : p.label,
+      })),
+      current ?? undefined,
+    );
+    if (current) print('model', `Aktif: ${current}`);
+    print('info', 'Pilih model: /model   (mode interaktif) · atau /model <provider> <model-id>');
     return;
   }
 
