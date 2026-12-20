@@ -473,13 +473,13 @@ export async function runTask(
           logStep({ threadId, role: 'assistant', content: `Called tool: ${step.tool}\nResult: ${result.slice(0, 500)}${result.length > 500 ? '...' : ''}`, actionType: 'mcp_call', detail: { tool: step.tool, result }, reasoning: step.reasoning });
         }
       } catch (err: any) {
-        print('mcp_err', err.message);
         // M86: pesan error dikasih nama tool yang tersedia — biar model bisa
         // memperbaiki nama toolnya di langkah berikutnya, bukan nyoba ngulang.
         const poolNames = mcpToolNames(toolsForAgent as any);
         const hint = poolNames.length
           ? ` Tool MCP tersedia: ${poolNames.slice(0, 30).join(', ')}${poolNames.length > 30 ? ', …' : ''}.`
           : ' (tidak ada MCP tool aktif)';
+        print('mcp_err', `${err.message}${hint}`);
         pushHistory(historyError('mcp_call', `${err.message}${hint}`, { tool: step.tool, result: `ERROR: ${err.message}` }));
         if (threadId) {
           logStep({ threadId, role: 'assistant', content: `Tool error: ${step.tool}\nError: ${err.message}`, actionType: 'mcp_call', detail: { tool: step.tool, error: err.message }, reasoning: step.reasoning });

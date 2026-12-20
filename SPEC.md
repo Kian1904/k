@@ -353,6 +353,25 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   membungkus runInstruction / executePlan → tick nunggu task selesai.
 - Test: `tests/test-memory-auto-sync-m87.mjs` (25). Suite 2008 pass / 0 fail, 136 file.
 
+**M88 — capability suite E2E (agent, bukan cuma unit test):**
+- `tests/test-capability-m88.mjs` — 7 skenario lewat `runTask` asli + mock
+  provider (pola M58 benchmark), menguji kapabilitas M71–M87 end-to-end:
+  1. `python` action E2E — agent nulis kode di langkah → stdout 42 (skip kalau
+     python ga ada di environment, mis. Windows CI).
+  2. `node` action E2E — sama, selalu jalan.
+  3. memory masuk prompt (M82) — decision + learning (relevance TF-IDF) kebaca
+     di prompt LLM yang diterima mock server (request body diperiksa).
+  4. MCP-first prompt (M86) — daftar MCP tools + PARAMS + ATURAN MCP-FIRST.
+  5. mcp_call tool asing (M86) — error nyebut 'tidak ditemukan di pool' +
+     hint nama tool MCP yang tersedia.
+  6. self-correct retry (M56) — balasan ngawur → retry → write+read → done.
+  7. getRecentConversation (M81) — 2 pesan TERAKHIR vs getConversation 2
+     pesan PERTAMA.
+- Temuan saat nulis: hint nama tool MCP cuma masuk history (`pushHistory`),
+  `print('mcp_err')` cuma cetak `err.message` → user ga lihat hint. Fix: cetak
+  hint-nya juga.
+- Test: 16 pass. Suite 2024 pass / 0 fail, 137 file.
+
 
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
