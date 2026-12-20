@@ -3,7 +3,7 @@
 //
 // Written by K'
 
-import { ACTION_FORMAT, SYSTEM_PROMPT } from './prompts/system.js';
+import { getActionFormat, getSystemPrompt } from './prompts/system.js';
 import { toolNames } from './core/tool-registry.ts';
 
 /**
@@ -127,7 +127,7 @@ jangan memaksakan aksi di luar daftar itu. 'done' selalu boleh dipilih kapan pun
     ? `\n\nAturan web_search berlaku penuh untukmu:\n${getSearchRulesText()}`
     : '';
 
-  const full = `${agent.persona}${restriction}\n\n${ACTION_FORMAT}${searchRules}`;
+  const full = `${agent.persona}${restriction}\n\n${getActionFormat()}${searchRules}`;
 
   return agentMd ? `${full}\n\n## Project Instructions (AGENT.md)\n${agentMd}` : full;
 }
@@ -135,8 +135,8 @@ jangan memaksakan aksi di luar daftar itu. 'done' selalu boleh dipilih kapan pun
 // Ambil teks aturan search dari SYSTEM_PROMPT generic (source of truth tetap prompts/system.js)
 function getSearchRulesText() {
   const marker = 'Setelah ACTION: web_search, baca hasilnya dan pilih langkah yang paling masuk akal.'
-  const idx = SYSTEM_PROMPT.indexOf(marker);
-  return idx === -1 ? '' : SYSTEM_PROMPT.slice(idx).trim();
+  const idx = getSystemPrompt().indexOf(marker);
+  return idx === -1 ? '' : getSystemPrompt().slice(idx).trim();
 }
 
 /**

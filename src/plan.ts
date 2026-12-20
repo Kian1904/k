@@ -1,6 +1,7 @@
 // src/plan.ts — LLM step planner: bangun prompt, parse balasan jadi action.
-import { SYSTEM_PROMPT } from './prompts/system.js';
+import { getSystemPrompt } from './prompts/system.js';
 import { actionPattern, toolNames } from './core/tool-registry.ts';
+import { ensurePluginsLoaded, parsePluginArgs, isPluginAction } from './core/plugins.ts';
 import { formatMcpToolsForPrompt, MCP_FIRST_RULE } from './core/mcp-tools.ts';
 import { parseTodoItems } from './core/todo-list.ts';
 import { compactHistory } from './context-compaction.js';
@@ -59,6 +60,8 @@ export interface PlanStep {
   /** M91 — ask_user. */
   question?: string;
   options?: string[];
+  /** M92 — plugin tool: argumen generik hasil parse field KEY: VALUE. */
+  args?: Record<string, string>;
 }
 
 /**
@@ -226,6 +229,11 @@ export function buildHistoryText(history: PlanHistoryEntry[]): string {
     if (h.action === 'ask_user') {
       return `Langkah ${i + 1}: ASK_USER "${h.question}" — jawaban user: "${h.answer || '(tidak dijawab)'}"`;
     }
+    if (h.plugin === true) {
+      const out = String(h.output ?? '');
+      const body = out.length > 500 ? `${out.slice(0, 500)}... [truncated]` : out;
+      return `Langkah ${i + 1}: ${String(h.action || 'plugin').toUpperCase()} (plugin) — ${h.error ? `ERROR: ${h.error}` : body || '(tanpa output)'}`;
+    }
     if (!h.approved) {
       const cmd = h.command ? `BASH "${h.command}"` : `${String(h.action || 'aksi').toUpperCase()}`;
       return `Langkah ${i + 1}: ${cmd} — DITOLAK user`;
@@ -264,9 +272,13 @@ export async function planStep(askFn: AskFn, {
   // ada, SYSTEM_PROMPT (yang berisi DAFTAR ACTION VALID) HILANG TOTAL. Akibatnya
   // model mengarang action sendiri (mis. "ACTION: READ_FILE" bukan "read") dan
   // parser gagal. Sekarang override DIGABUNG dengan SYSTEM_PROMPT, bukan mengganti.
+  // M92: muat plugin tool (sekali per proses) SEBELUM prompt di-build — biar
+  // ACTION_FORMAT + parser ikut include tool plugin.
+  await ensurePluginsLoaded();
+  const systemPromptBase = getSystemPrompt();
   const base = agentMd
-    ? `${SYSTEM_PROMPT}\n\n## Project Instructions (AGENT.md)\n${agentMd}`
-    : SYSTEM_PROMPT;
+    ? `${systemPromptBase}\n\n## Project Instructions (AGENT.md)\n${agentMd}`
+    : systemPromptBase;
   const systemPrompt = systemPromptOverride
     ? `${base}\n\n${systemPromptOverride}`
     : base;
@@ -445,6 +457,11 @@ Kerjakan task tersebut sekarang — langsung pilih ACTION yang paling logis.`;
     const options = optMatch ? optMatch[1].split('|').map((s) => s.trim()).filter(Boolean) : [];
     const step: PlanStep = { action, reasoning, question: qMatch[1].trim(), options };
     return step;
+  }
+
+  // M92: plugin action — argumen generik dari semua field KEY: VALUE.
+  if (isPluginAction(action)) {
+    return { action, reasoning, args: parsePluginArgs(raw) };
   }
 
   if (action === 'chat') {

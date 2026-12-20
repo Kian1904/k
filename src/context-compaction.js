@@ -76,6 +76,9 @@ export function summarizeEntry(h, idx) {
     case 'ask_user':
       return `Langkah ${n}: ASK_USER "${String(h.question || '').slice(0, 80)}" — jawaban: "${String(h.answer || '').slice(0, 120)}"`;
     default:
+      if (h.plugin) {
+        return `Langkah ${n}: PLUGIN ${String(h.action || '').toUpperCase()} — ${String(h.error || h.output || '').slice(0, 120)}`;
+      }
       return `Langkah ${n}: ${String(h.action || 'unknown').toUpperCase()} ${h.target || ''}`.trim();
   }
 }

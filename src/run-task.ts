@@ -40,6 +40,7 @@ import { discoverWorkspaceRoot, getWorkspaceRoot, resolveWorkspacePath } from '.
 import { createTaskRuntimeConfig } from './core/task-config.ts';
 import { checkAllowedAction } from './core/action-policy.ts';
 import { executeRead, executeListDir } from './core/execution/read.ts';
+import { getPlugin } from './core/plugins.ts';
 import { globFiles } from './core/execution/glob.ts';
 import { grepFiles } from './core/execution/grep.ts';
 import { formatTodoList, todoSummary } from './core/todo-list.ts';
@@ -1060,6 +1061,51 @@ export async function runTask(
         })));
       } else {
         consecutiveFailures = 0;
+      }
+      continue;
+    }
+
+    // --- PLUGIN TOOL (M92) ---
+    const pluginTool = getPlugin(step.action as string);
+    if (pluginTool) {
+      actionIndicator(step.action, pluginTool.summary || 'plugin');
+      const args = (step.args as Record<string, string>) || {};
+      if (pluginTool.needsApproval) {
+        const approval = await askApproval(step.action as string, { forceAsk: false });
+        if (!approval.approved) {
+          print('rejected', `Plugin ${step.action} dibatalkan user.`);
+          pushHistory({ action: step.action, plugin: true, args, approved: false });
+          continue;
+        }
+      }
+      let normalized: { ok: boolean; output: string; error?: string };
+      try {
+        const res = await pluginTool.run({
+          args,
+          step: { action: step.action as string, reasoning: step.reasoning },
+          cwd: process.cwd(),
+          workspaceRoot: getWorkspaceRoot(),
+        });
+        if (typeof res === 'string') normalized = { ok: true, output: res };
+        else if (res && typeof res === 'object') {
+          const r = res as { ok?: boolean; output?: string; error?: string };
+          normalized = { ok: r.ok !== false, output: String(r.output ?? ''), error: r.ok === false ? String(r.error ?? 'plugin gagal') : undefined };
+        } else normalized = { ok: Boolean(res), output: res == null ? '' : String(res) };
+      } catch (err: any) {
+        normalized = { ok: false, output: '', error: err?.message || String(err) };
+      }
+      if (normalized.ok) {
+        print(step.action as string, normalized.output ? '' : '(ok, tanpa output)');
+        if (normalized.output) printBlock(normalized.output);
+        pushHistory({ action: step.action, plugin: true, args, output: normalized.output, approved: true, verified: true });
+        consecutiveFailures = 0;
+      } else {
+        print('error', normalized.error || 'plugin gagal');
+        pushHistory({ action: step.action, plugin: true, args, output: normalized.output, approved: true, error: normalized.error || 'plugin gagal' });
+        consecutiveFailures++;
+      }
+      if (threadId) {
+        logStep({ threadId, role: 'assistant', content: `Plugin ${step.action}: ${normalized.output || normalized.error || ''}`.slice(0, 2000), actionType: step.action, reasoning: step.reasoning, approved: true });
       }
       continue;
     }

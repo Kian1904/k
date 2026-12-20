@@ -417,6 +417,27 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   USERPROFILE, jadi isolasi HOME test (m89/mcp-client/m90) gagal (5 fail di
   windows-latest, 3 node).
 
+**M92 — plugin tool loader (DSH-style) + preset mode tool:**
+- `src/core/plugins.ts` — loader `~/.kian_data/plugins/*.mjs` (export default
+  `{name, summary, format, run(ctx), needsApproval?}`) → `registerTool` otomatis;
+  validasi nama/bentrok tool bawaan/format/run; error tercatat di listPlugins;
+  state `~/.kian_data/plugins.json` `{disabled:[], mode}`;
+  `loadPlugins`, `ensurePluginsLoaded`, `setPluginEnabled`, `setToolModePersisted`,
+  `listPlugins`, `getPlugin`, `parsePluginArgs`.
+- Executor generik di `run-task.ts`: action plugin → `run({args, step, cwd, workspaceRoot})`
+  → string atau `{ok, output, error}`; `needsApproval` lewat askApproval; history entry
+  `plugin:true` (buildHistoryText + summarizeEntry nampilin).
+- Parser generik (`parsePluginArgs`): semua field `KEY: VALUE` (+ blok `KEY: |` dedent);
+  REASONING/ACTION ga masuk args.
+- Prompt dinamis: `getSystemPrompt()` / `getActionFormat()` (prompts/system.js) cache per
+  `registryVersion` — register/unregister/ganti mode bump version; SEARCH_RULES cuma ikut
+  kalau web_search aktif.
+- Preset mode: `minimal` (11 core) | `standard` (23 bawaan, tanpa plugin) | `full` (semua + plugin).
+- Command: `/plugin list | reload | enable <n> | disable <n> | mode [m] | path`
+  (`src/commands/plugin.ts`), didispatch di repl; `/plugin` masuk /help. Plugin di-load
+  di repl startup + tiap `planStep` (ensure idempotent).
+- Test: `tests/test-plugins-m92.mjs` — 34 pass, 0 fail. Suite 2144 pass / 0 fail, 141 file.
+
 
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.

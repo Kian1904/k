@@ -1,7 +1,7 @@
 // src/prompts/system.js — System prompt untuk agent ReAct loop
 // Written by K'
 import { AGENT_CONSTITUTION } from '../agent_constitution.js';
-import { buildActionFormat } from '../core/tool-registry.ts';
+import { buildActionFormat, registryVersion, toolNames } from '../core/tool-registry.ts';
 
 const constitutionText = AGENT_CONSTITUTION.length > 0
   ? `PRINSIP DASAR (wajib dipatuhi di semua situasi):\n${AGENT_CONSTITUTION.map(p => `- ${p}`).join('\n')}\n\n`
@@ -18,6 +18,8 @@ JANGAN melakukan langkah lain setelah mcp_call kecuali user meminta. Anggap task
 // Blok format aksi — di-build dari tool registry (M83, WS-4 T2).
 // DIPAKAI ULANG oleh semua agent (lihat src/agents.js).
 // Daftar action sekarang SATU sumber: src/core/tool-registry.ts.
+// M92: getActionFormat()/getSystemPrompt() nge-cache per registryVersion —
+// plugin tool / mode baru langsung ikut ke prompt tanpa restart proses.
 export const ACTION_FORMAT = buildActionFormat();
 
 // Aturan khusus web_search — hanya relevan untuk agent yang boleh search.
@@ -37,4 +39,29 @@ ke history. Jangan mengarang angka atau detail yang tidak ada di sumber. Kalau s
 jelas, bilang terus terang bahwa bagian itu belum disebutkan dan jangan menebak.`;
 
 // Agent generic (perilaku lama persis — semua aksi, termasuk web_search).
-export const SYSTEM_PROMPT = `${AGENT_CONSTITUTION.length > 0 ? constitutionText : ''}${BASE_BEHAVIOR}${ACTION_FORMAT}${SEARCH_RULES}`;
+// M92: versi dinamis — cache di-invalidate tiap registryVersion berubah
+// (plugin tool baru / ganti mode).
+let _cacheVersion = -1;
+let _cachedActionFormat = '';
+let _cachedSystemPrompt = '';
+
+export function getActionFormat() {
+  const v = registryVersion();
+  if (_cachedActionFormat === '' || v !== _cacheVersion) {
+    _cachedActionFormat = buildActionFormat();
+  }
+  return _cachedActionFormat;
+}
+
+export function getSystemPrompt() {
+  const v = registryVersion();
+  if (_cachedSystemPrompt === '' || v !== _cacheVersion) {
+    // M92: SEARCH_RULES cuma relevan kalau web_search aktif di mode ini.
+    const searchRules = toolNames().includes('web_search') ? SEARCH_RULES : '';
+    _cachedSystemPrompt = `${constitutionText}${BASE_BEHAVIOR}${getActionFormat()}${searchRules}`;
+    _cacheVersion = v;
+  }
+  return _cachedSystemPrompt;
+}
+
+export const SYSTEM_PROMPT = getSystemPrompt();

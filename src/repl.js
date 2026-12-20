@@ -159,6 +159,12 @@ async function startREPL() {
   }
 
   const agentMd = loadAgentMd();
+
+  // M92: muat plugin tool sebelum banner + sesi mulai (plugin ikut ke prompt).
+  try {
+    const { ensurePluginsLoaded } = await import('./core/plugins.ts');
+    await ensurePluginsLoaded();
+  } catch { /* plugin ga boleh matiin repl */ }
   const currentModel = getModelPrimary();
   // M80: fallback = provider pertama yang aktif, BUKAN label xkiro hardcoded.
   const providerLabel = currentModel
@@ -256,6 +262,14 @@ async function startREPL() {
     if (instruction.toLowerCase().startsWith('/tools')) {
       const arg = instruction.split(' ').slice(1).join(' ').trim();
       handleTools(arg, availableTools);
+      continue;
+    }
+
+    // /plugin [list|reload|enable|disable|mode|path] — M92: plugin tool loader
+    if (instruction.toLowerCase().startsWith('/plugin')) {
+      const arg = instruction.split(' ').slice(1).join(' ').trim();
+      const { handlePlugin } = await import('./commands/plugin.ts');
+      await handlePlugin(arg);
       continue;
     }
 
@@ -547,6 +561,7 @@ async function startREPL() {
         { cmd: '/model', desc: 'Lihat atau ganti model AI' },
         { cmd: '/memory', desc: 'Memory graph: status | list <q> | show <id> | evolve | sync' },
         { cmd: '/tools', desc: 'Daftar action agent (tool registry)' },
+        { cmd: '/plugin', desc: 'Plugin tool: list | reload | enable | disable | mode' },
         { cmd: '/usage', desc: 'Statistik penggunaan sesi ini' },
         { cmd: '/connect', desc: 'Kelola koneksi MCP (plugin)' },
         { cmd: '/auth', desc: 'Kelola autentikasi & registrasi provider AI (BARU)' },

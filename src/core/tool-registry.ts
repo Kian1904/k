@@ -14,7 +14,10 @@
 //
 // Written by K'
 
-export type ToolGroup = 'file' | 'exec' | 'web' | 'memory' | 'agent' | 'meta';
+export type ToolGroup = 'file' | 'exec' | 'web' | 'memory' | 'agent' | 'meta' | 'plugin';
+
+/** M92: preset mode — tool mana yang kasih ke model. */
+export type ToolMode = 'minimal' | 'standard' | 'full';
 
 export interface ToolDef {
   /** Nama action (yang ditulis LLM di `ACTION: <nama>`). */
@@ -280,23 +283,63 @@ OPTIONS: <opsional: pilihan jawaban dipisah |>`,
 const registry = new Map<string, ToolDef>();
 for (const t of BUILTIN_TOOLS) registry.set(t.name, t);
 
+/** Nama tool bawaan (sebelum plugin) — dipakai buat mode `standard`. */
+const BUILTIN_NAMES = new Set(BUILTIN_TOOLS.map((t) => t.name));
+
+// M92: preset mode. `minimal` = core file/exec + meta dasar; `standard` = semua
+// bawaan (tanpa plugin); `full` = semua termasuk plugin (default, perilaku lama).
+const MINIMAL_NAMES = new Set([
+  'read', 'write', 'edit', 'bash', 'list_dir', 'glob', 'grep', 'todo', 'ask_user', 'chat', 'done',
+]);
+
+let toolMode: ToolMode = 'full';
+let version = 0;
+
+export function registryVersion(): number { return version; }
+
+export function getToolMode(): ToolMode { return toolMode; }
+
+export function setToolMode(mode: ToolMode): ToolMode {
+  if (mode !== 'minimal' && mode !== 'standard' && mode !== 'full') {
+    throw new Error(`setToolMode: mode invalid: "${mode}" (pilih minimal|standard|full)`);
+  }
+  if (mode !== toolMode) { toolMode = mode; version++; }
+  return toolMode;
+}
+
+function isActive(name: string): boolean {
+  if (toolMode === 'minimal') return MINIMAL_NAMES.has(name);
+  if (toolMode === 'standard') return BUILTIN_NAMES.has(name);
+  return true;
+}
+
 /** Header ACTION_FORMAT (sebelum blok format pertama). */
 export const ACTION_FORMAT_HEADER =
   'Balas PERSIS salah satu format berikut, tanpa markdown fence, tanpa teks lain:';
 
-/** Daftar tool (urutan = urutan blok prompt). */
+/** Daftar tool AKTIF (sesuai mode; urutan = urutan blok prompt). */
 export function listTools(): ToolDef[] {
+  return [...registry.values()].filter((t) => isActive(t.name));
+}
+
+/** Semua tool terdaftar, tanpa filter mode (buat /plugin, dokumentasi). */
+export function listAllTools(): ToolDef[] {
   return [...registry.values()];
 }
 
-/** Nama semua action di registry (termasuk `done`). */
+/** Nama semua action aktif (termasuk `done`). */
 export function toolNames(): string[] {
-  return [...registry.keys()];
+  return listTools().map((t) => t.name);
 }
 
 /** Ambil satu tool by nama (undefined kalau ga ada). */
 export function getTool(name: string): ToolDef | undefined {
   return registry.get(String(name ?? '').trim());
+}
+
+/** Apakah nama ini tool bawaan (bukan plugin)? Dipakai loader plugin buat cek bentrok nama. */
+export function isBuiltinTool(name: string): boolean {
+  return BUILTIN_NAMES.has(String(name ?? '').trim());
 }
 
 /**
@@ -309,11 +352,14 @@ export function registerTool(def: ToolDef): void {
   const name = String(def.name ?? '').trim();
   if (!/^[a-z][a-z0-9_]*$/.test(name)) throw new Error(`registerTool: nama action invalid: "${name}"`);
   registry.set(name, { ...def, name, summary: def.summary ?? '', format: def.format ?? '', group: def.group ?? 'meta' });
+  version++;
 }
 
 /** Hapus tool dari registry (dipakai test / plugin unload). */
 export function unregisterTool(name: string): boolean {
-  return registry.delete(String(name ?? '').trim());
+  const ok = registry.delete(String(name ?? '').trim());
+  if (ok) version++;
+  return ok;
 }
 
 /** Alternation regex dari semua nama action (yang panjang duluan). */
