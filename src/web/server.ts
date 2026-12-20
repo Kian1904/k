@@ -87,6 +87,28 @@ export async function startWebServer(opts: WebServerOptions = {}): Promise<WebSe
         return;
       }
 
+      // M94 — dropdown model & agent di UI.
+      if (req.method === 'GET' && url.pathname === '/api/models') {
+        sendJson(res, 200, { models: session.listModels() });
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/api/model') {
+        const body = JSON.parse((await readBody(req)) || '{}');
+        const r = await session.setModel(String(body.name || ''));
+        sendJson(res, r.ok ? 200 : 400, r.ok ? { ok: true, state: session.state() } : { ok: false, error: r.error });
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/agents') {
+        sendJson(res, 200, { agents: session.listAgentsOption() });
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/api/agent') {
+        const body = JSON.parse((await readBody(req)) || '{}');
+        const r = session.setAgent(String(body.name || 'generic'));
+        sendJson(res, r.ok ? 200 : 400, r.ok ? { ok: true, state: session.state() } : { ok: false, error: r.error });
+        return;
+      }
+
       if (req.method === 'POST' && url.pathname === '/api/approve') {
         const body = JSON.parse((await readBody(req)) || '{}');
         const ok = session.resolveApproval(String(body.id || ''), String(body.decision || 'deny'), body.condition);

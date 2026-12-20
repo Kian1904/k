@@ -132,7 +132,7 @@ async function main() {
     const src = fs.readFileSync('src/renderer/Shell.tsx', 'utf8');
     assert.ok(src.includes('openPicker'), 'openPicker ada');
     assert.ok(src.includes('closePicker'), 'closePicker ada');
-    assert.ok(src.includes('ModelPickerPanel'), 'panel picker dirender');
+    assert.ok(src.includes('DialogManager'), 'panel picker dirender via DialogManager');
     // mode picker harus ambil alih input (bukan nulis ke chat)
     assert.ok(
       src.includes('if (state.picker) {'),

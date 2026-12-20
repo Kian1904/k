@@ -1,0 +1,54 @@
+/** Footer.tsx — status bar + PulseLine gabungan. */
+import React from 'react';
+import { Box, Text } from 'ink';
+import { StatusBar } from './StatusBar.tsx';
+import { PulseLine } from './PulseLine.tsx';
+
+export function Footer({
+  model,
+  mode,
+  cwd,
+  ctxPercent,
+  evolveQueue,
+  busy,
+  status,
+  costUsd,
+  toolTally,
+}: {
+  model: string;
+  mode: string;
+  cwd?: string;
+  ctxPercent?: number;
+  evolveQueue?: number;
+  busy?: boolean;
+  status?: string;
+  costUsd?: number;
+  toolTally?: Record<string, number>;
+}): React.ReactElement {
+  return (
+    <>
+      {ctxPercent !== undefined || toolTally !== undefined || (evolveQueue !== undefined && evolveQueue > 0) ? (
+        <StatusBar state={{ model, ctxPercent, mode, evolveQueue, costUsd, toolTally }} />
+      ) : (
+        <Box paddingX={1}>
+          <Text color="gray">
+            {busy
+              ? `input dikunci${model ? ' · ' + model : ''}`
+              : `Enter kirim · Tab lengkapi · Ctrl+C keluar${model ? ' · ' + model : ''}`}
+          </Text>
+        </Box>
+      )}
+      <Box paddingX={1}>
+        <PulseLine
+          model={model}
+          cwd={cwd}
+          mode={mode}
+          ctxPercent={ctxPercent}
+          evolveQueue={evolveQueue}
+          busy={busy}
+          busyStatus={status}
+        />
+      </Box>
+    </>
+  );
+}

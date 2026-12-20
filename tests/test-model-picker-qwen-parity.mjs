@@ -36,6 +36,7 @@ async function main() {
   const shellSrc = fs.readFileSync('src/renderer/Shell.tsx', 'utf8');
   const listSrc = fs.readFileSync('src/renderer/SelectionList.tsx', 'utf8');
   const pickerSrc = fs.readFileSync('src/renderer/ModelPicker.tsx', 'utf8');
+  const dialogSrc = fs.readFileSync('src/renderer/DialogManager.tsx', 'utf8');
 
   await test('parity: list radio bernomor (cursor › + nomor)', async () => {
     assert.ok(listSrc.includes("isSelected ? '›' : ' '"), "cursor '›' ala Qwen");
@@ -54,7 +55,6 @@ async function main() {
 
   await test('parity: detail panel Modality/Context Window/Base URL/API Key', async () => {
     for (const label of ['Modality', 'Context Window', 'Base URL', 'API Key']) {
-      assert.ok(shellSrc.includes(`label="${label}"`), `detail row ${label} di Shell`);
       assert.ok(pickerSrc.includes(`label="${label}"`), `detail row ${label} di ModelPicker`);
     }
   });
@@ -73,20 +73,20 @@ async function main() {
   });
 
   await test('parity: height-aware (compact dialog)', async () => {
-    assert.ok(shellSrc.includes('MODEL_DIALOG_FIXED_ROWS'), 'fixed rows ala Qwen');
-    assert.ok(shellSrc.includes('compactDialog'), 'mode compact');
+    assert.ok(pickerSrc.includes('MODEL_DIALOG_FIXED_ROWS'), 'fixed rows ala Qwen');
+    assert.ok(pickerSrc.includes('compactDialog'), 'mode compact');
     assert.ok(
-      shellSrc.includes('availableHeight') && shellSrc.includes('stdout?.rows'),
-      'tinggi terminal dipakai',
+      pickerSrc.includes('availableHeight'),
+      'height dari terminal',
     );
   });
 
   await test('parity: max 10 item per window (MAX_MODEL_ITEMS_TO_SHOW)', async () => {
-    assert.ok(shellSrc.includes('MAX_MODEL_ITEMS_TO_SHOW = 10'), 'batas 10 item');
+    assert.ok(pickerSrc.includes('MAX_MODEL_ITEMS_TO_SHOW = 10'), 'batas 10 item');
   });
 
   await test('parity: DetailRow label minWidth 16', async () => {
-    assert.ok(shellSrc.includes('minWidth={16}'), 'label kolom 16 ala Qwen');
+    assert.ok(pickerSrc.includes('minWidth={16}'), 'label kolom 16 ala Qwen');
   });
 
   await test('blacklist: model terlarang tidak pernah tampil di picker', async () => {

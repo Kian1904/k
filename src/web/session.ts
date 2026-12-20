@@ -9,13 +9,13 @@
 
 import { classifyIntent } from '../intent.js';
 import { runCasual } from '../run-casual.js';
-import { runInstruction, getActiveAgent } from '../orchestrator.ts';
+import { runInstruction, getActiveAgent, setActiveAgent, listAgents } from '../orchestrator.ts';
 import { discoverTools } from '../../mcp/client.js';
 import { loadAgentMd } from '../utils/fs.js';
 import { createThread, logStep, getRecentConversation } from '../db.ts';
 import { createSessionStats } from '../core/repl-session.ts';
 import { isDangerous } from '../approval.ts';
-import { askWithFallback, getModelPrimary, PROVIDER_NAMES } from '../providers.ts';
+import { askWithFallback, getModelPrimary, setModelPrimary, PROVIDER_NAMES } from '../providers.ts';
 import { loadProviders } from '../providers-registry.ts';
 import { MODES, normalizeMode, DESTRUCTIVE_ACTIONS, decide, MODE_DESCRIPTIONS } from '../modes.js';
 import { readEnv } from '../env.js';
@@ -74,6 +74,7 @@ export class WebSession {
     const agent = getActiveAgent();
     return {
       model: this.modelLabel(),
+      provider: getModelPrimary() || '',
       mode: this.approvalMode,
       cwd: getWorkspaceRoot(),
       tools: listTools().length,
@@ -81,6 +82,54 @@ export class WebSession {
       busy: this.busy,
       threadId: Number(this.threadId),
     };
+  }
+
+  /** M94: daftar provider/model buat dropdown di UI. */
+  listModels(): Array<{ name: string; label: string; model: string; active: boolean }> {
+    try {
+      const current = getModelPrimary();
+      return loadProviders()
+        .filter((p: any) => p && p.name && p.active !== false)
+        .map((p: any) => ({
+          name: p.name,
+          label: PROVIDER_NAMES.find((x: any) => x.key === p.name)?.label || p.name,
+          model: p.model || '',
+          active: p.name === current,
+        }));
+    } catch { return []; }
+  }
+
+  async setModel(name: string): Promise<{ ok: boolean; error?: string }> {
+    const target = String(name ?? '').trim();
+    const found = loadProviders().find((p: any) => p.name === target);
+    if (!found) return { ok: false, error: `provider "${target}" ga ada` };
+    setModelPrimary(target);
+    try {
+      const { writeRoutingConfig } = await import('../config-store.ts');
+      writeRoutingConfig({ primary: target });
+    } catch { /* runtime only */ }
+    this.send('state', this.state());
+    return { ok: true };
+  }
+
+  /** M94: daftar agent buat dropdown (generic + role). */
+  listAgentsOption(): Array<{ name: string; label: string }> {
+    const out: Array<{ name: string; label: string }> = [{ name: 'generic', label: 'generic' }];
+    try {
+      for (const a of listAgents() as any[]) out.push({ name: a.name, label: a.label || a.name });
+    } catch { /* ignore */ }
+    return out;
+  }
+
+  setAgent(name: string): { ok: boolean; error?: string } {
+    const target = String(name ?? '').trim() || 'generic';
+    try {
+      setActiveAgent(target === 'generic' ? null : target);
+    } catch (err: any) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+    this.send('state', this.state());
+    return { ok: true };
   }
 
   setMode(mode: string): string | null {

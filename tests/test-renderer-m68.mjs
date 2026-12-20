@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { Box, Text } from 'ink';
 import { Spinner, BRAILLE_FRAMES } from '../src/renderer/Spinner.tsx';
-import { Trace, TraceLine } from '../src/renderer/Trace.tsx';
+import { ToolTrace as Trace, ToolTraceLine as TraceLine } from '../src/renderer/ToolMessage.tsx';
 import { DiffBlock, parseDiffLines } from '../src/renderer/DiffBlock.tsx';
 import { StatusBar, ctxBar } from '../src/renderer/StatusBar.tsx';
 import { renderToString } from '../src/renderer/capture.tsx';
