@@ -24,8 +24,10 @@ function resolveDataDir() {
   return nextDir;
 }
 
-const DATA_DIR = resolveDataDir();
-const CONNECTIONS_PATH = path.join(DATA_DIR, 'connections.json');
+// M97: path di-resolve lazy tiap fungsi, biar test bisa override HOME kapan aja.
+function connectionsPath() {
+  return path.join(resolveDataDir(), 'connections.json');
+}
 
 /**
  * @typedef {Object} McpTool
@@ -47,10 +49,12 @@ const CONNECTIONS_PATH = path.join(DATA_DIR, 'connections.json');
 
 /** @returns {{ connections: McpConnection[] }} */
 function loadStore() {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(CONNECTIONS_PATH)) return { connections: [] };
+  const dp = connectionsPath();
+  const dd = path.dirname(dp);
+  if (!fs.existsSync(dd)) fs.mkdirSync(dd, { recursive: true });
+  if (!fs.existsSync(dp)) return { connections: [] };
   try {
-    return JSON.parse(fs.readFileSync(CONNECTIONS_PATH, 'utf8'));
+    return JSON.parse(fs.readFileSync(dp, 'utf8'));
   } catch {
     return { connections: [] };
   }
@@ -58,7 +62,7 @@ function loadStore() {
 
 /** @param {{ connections: McpConnection[] }} store */
 function saveStore(store) {
-  fs.writeFileSync(CONNECTIONS_PATH, JSON.stringify(store, null, 2), 'utf8');
+  fs.writeFileSync(connectionsPath(), JSON.stringify(store, null, 2), 'utf8');
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -144,5 +148,5 @@ export function removeConnection(name) {
 
 /** @returns {string} path ke connections.json */
 export function getRegistryPath() {
-  return CONNECTIONS_PATH;
+  return connectionsPath();
 }
