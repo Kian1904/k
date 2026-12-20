@@ -42,8 +42,17 @@ export function buildCasualHistoryText(history = []) {
 
 export async function runCasual(instruction, history = [], stats, trackProvider, trackAction) {
   const historyText = buildCasualHistoryText(history);
+  // M99: casual juga dapet memory relevan (limit 2, biar ga bengkak).
+  let memoryText = '';
+  try {
+    const { loadTaskMemory } = await import('./core/task-memory.ts');
+    const items = await loadTaskMemory(instruction, { limit: 2, noteLimit: 2 });
+    if (items.length > 0) {
+      memoryText = '\n\nMemory relevan:\n' + items.map(m => `- [${m.key}]: ${m.value}`).join('\n');
+    }
+  } catch { /* best-effort */ }
 
-  const CASUAL_SYSTEM = `Kamu asisten AI yang helpful dan natural. Jawab dengan santai dan langsung — tidak perlu format khusus, tidak perlu list kecuali memang relevan. Gunakan bahasa yang sama dengan user.${historyText ? `\n\n${historyText}` : ''}`;
+  const CASUAL_SYSTEM = `Kamu asisten AI yang helpful dan natural. Jawab dengan santai dan langsung — tidak perlu format khusus, tidak perlu list kecuali memang relevan. Gunakan bahasa yang sama dengan user.${historyText ? `\n\n${historyText}` : ''}${memoryText}`;
 
   try {
     let reply;

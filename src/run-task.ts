@@ -1052,6 +1052,18 @@ export async function runTask(
           print('stop', stopMsg);
           journalLog({ type: 'status', status: TASK_STATUS.FAILED, reason: decision.reason });
           pushHistory(historyNote(stopMsg))
+          // M99: task gagal juga dapet reflect (biar learning ga ilang).
+          try {
+            const { autoReflect } = await import('./core/memory-reflect.ts');
+            autoReflect({
+              instruction,
+              summary: `Task gagal: ${decision.reason}`,
+              steps: (history as Array<{ action?: string; target?: string; verified?: boolean }>)
+                .filter((h) => h && h.action).slice(-12)
+                .map((h) => ({ action: String(h.action), target: h.target, ok: h.verified !== false })),
+              task_id: threadId ? String(threadId) : null,
+            });
+          } catch { /* best-effort */ }
           return stopMsg;
         }
         pushHistory(historyCondition(recoveryHint({
@@ -1138,6 +1150,18 @@ export async function runTask(
   } else {
     logStep({ task: instruction, actionType: 'stop', detail: { verified: verifiedCount, pending: pendingCriteria.pending }, reasoning: 'Loop limit reached', verified: false });
   }
+  // M99: loop limit — reflect biar ada jejak learning.
+  try {
+    const { autoReflect } = await import('./core/memory-reflect.ts');
+    autoReflect({
+      instruction,
+      summary: `Task gagal: loop limit ${maxLoops} tercapai`,
+      steps: (history as Array<{ action?: string; target?: string; verified?: boolean }>)
+        .filter((h) => h && h.action).slice(-12)
+        .map((h) => ({ action: String(h.action), target: h.target, ok: h.verified !== false })),
+      task_id: threadId ? String(threadId) : null,
+    });
+  } catch { /* best-effort */ }
   blank();
   return report;
 }

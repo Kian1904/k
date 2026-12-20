@@ -21,6 +21,7 @@ import { createMemoryAutoSync } from './core/memory-auto-sync.ts';
 import { handleUsage } from './commands/usage.ts';
 import { handleConnect } from './commands/connect.ts';
 import { handleAuth } from './commands/auth.ts'; // BARU
+import { handleTask } from './commands/task.ts'; // M99
 import { isDangerous } from './approval.ts';
 import { createApprovalQueue } from './approval-queue.js';
 import { MODES, normalizeMode, MODE_DESCRIPTIONS } from './modes.js';
@@ -382,6 +383,11 @@ async function startREPL() {
     */
 
     // /connect [add <url> | toggle <name>]
+    if (instruction.toLowerCase().startsWith('/task')) {
+      const arg = instruction.slice(5).trim();
+      await handleTask(arg);
+      continue;
+    }
     if (instruction.toLowerCase().startsWith('/connect')) {
       const arg = instruction.split(' ').slice(1).join(' ').trim();
       const changed = await handleConnect(arg);
@@ -569,6 +575,7 @@ async function startREPL() {
         { cmd: '/tools', desc: 'Daftar action agent (tool registry)' },
         { cmd: '/plugin', desc: 'Plugin tool: list | reload | enable | disable | mode' },
         { cmd: '/usage', desc: 'Statistik penggunaan sesi ini' },
+        { cmd: '/task', desc: 'Task journal: list | show <id>' },
         { cmd: '/connect', desc: 'Kelola koneksi MCP (plugin)' },
         { cmd: '/auth', desc: 'Kelola autentikasi & registrasi provider AI (BARU)' },
         { cmd: '/agent', desc: 'Pilih agent ber-role (researcher/coder/reviewer)' },

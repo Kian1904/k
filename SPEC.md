@@ -456,6 +456,40 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
 - Test: `tests/test-web-m93.mjs` — 18 pass, 0 fail. Suite 2162 pass / 0 fail, 142 file.
 
 
+**M98 — TUI restructure: picker dipecah ke `picker-shared.tsx` + `PickerPanel.tsx`:**
+- `src/renderer/picker-shared.tsx` (BARU) — `DetailRow`, `DetailPanel`,
+  `formatContextWindow`, `DialogPickerItem`: satu sumber buat dua mode picker
+  (standalone `ModelPicker.tsx` dan inline `DialogManager.tsx`).
+- `src/renderer/PickerPanel.tsx` (BARU) — presentasi model picker yang dipakai
+  `Shell.tsx` (filter, radio list bernomor, detail panel, height-aware
+  `MAX_MODEL_ITEMS_TO_SHOW=10` / `MODEL_DIALOG_FIXED_ROWS=14`, empty-state).
+- `DialogManager.tsx` + `ModelPicker.tsx` — duplikasi detail panel dihapus,
+  dua-duanya import dari `picker-shared.tsx`.
+- `Shell.tsx` — render `PickerPanel`, bukan isi `DialogManager` langsung.
+- Test: `test-model-picker-m80i.mjs` 9 pass, `test-model-picker-qwen-parity.mjs`
+  10 pass, `test-renderer-m68.mjs` 9 pass. Suite 2194 pass / 0 fail, 144 file.
+- `tsc --noEmit` → 0 error.
+
+**M99 — memory: casual dapet konteks, `/task` journal viewer, reflect saat gagal:**
+- **Casual pakai memory** (`src/run-casual.js`): `loadTaskMemory(instruction, {limit: 2,
+  noteLimit: 2})` disuntik ke system prompt sebagai blok `Memory relevan`. Sebelumnya
+  memory cuma masuk jalur task — chat biasa buta konteks project. Limit 2 biar
+  prompt casual ga bengkak; gagal load = diabaikan (best-effort).
+- **`/task` command** (`src/commands/task.ts`, BARU): `list` (id, goal, status,
+  hitungan aksi, verified✗, tanda `● aktif` buat yang belum terminal) dan
+  `show <id>` (goal, timeline, aksi ✓/✗ + error, acceptance criteria, catatan).
+  Baca journal asli lewat `listTaskFiles`/`readJournal`/`replayJournal`/
+  `taskSummaryFromJournal` — bukan bikin store baru. Didaftarkan di dispatch
+  `repl.js` + entri `/help`.
+- **Reflect di jalur gagal** (`src/run-task.ts`): `autoReflect` sekarang juga
+  dipanggil saat recovery engine `stop` dan saat `loop limit` tercapai, bukan
+  cuma saat `done`. Task gagal tetap ninggalin episode + learning di memory
+  graph; tetap best-effort (ga pernah ngegagalkan task).
+- Test: `tests/test-memory-task-m99.mjs` — **29 pass, 0 fail** (casual wiring,
+  3 jalur reflect, `/task` fungsional pakai journal asli + HOME override,
+  ringkasan/replay journal). Suite **2223 pass / 0 fail, 145 file**;
+  `tsc --noEmit` → 0 error.
+
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
 - Selamatkan arsitektur `renderer/Shell.tsx` (dumb shell + ShellApi
