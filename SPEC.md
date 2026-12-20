@@ -490,6 +490,25 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   ringkasan/replay journal). Suite **2223 pass / 0 fail, 145 file**;
   `tsc --noEmit` → 0 error.
 
+**M100 — closing: README diselaraskan + release v0.4.0:**
+- **README ditulis ulang** biar cocok sama kode yang ada, bukan aspirasi lama:
+  banner v0.4.0, 23 tool (dengan daftar lengkap per grup), `kian web`,
+  tabel perintah lengkap (`/task`, `/plugin`, `/tools`, `/connect`, `/auth`,
+  `/route`, `/plan`, `/squad`, `/history`…), bagian **Plugin** + bagian
+  **Tools**, jumlah suite 145 file.
+- **Contoh plugin di README diverifikasi beneran jalan**: ditulis ke
+  `~/.kian_data/plugins/halo.mjs`, `loadPlugins()` → `loaded: ['halo']`,
+  registry 23 → 24, `run()` balikin `Halo Kian` / `Halo dunia` (no-arg).
+  Contoh yang salah (`description`, `run({args})`) dibenerin ke kontrak asli
+  (`summary`, `format`, `ctx.args.TARGET`, `needsApproval`).
+- **Versi 0.3.0 → 0.4.0** di `package.json` + `package-lock.json`; banner dan
+  `kian --version` ikut otomatis (dibaca dari package.json, bukan hardcode).
+- **CI diverifikasi**: run `main` M99 (`50648527165`) **success** 3m17s —
+  Ubuntu + macOS + Windows × Node 22/24/26 semua hijau, termasuk fix M97.
+  Run `master` `cancelled` = dedupe matrix (1 run per commit), bukan gagal.
+- **Verifikasi akhir**: suite **2223 pass / 0 fail / 145 file**,
+  `tsc --noEmit` → 0 error. Tag `v0.4.0`.
+
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
 - Selamatkan arsitektur `renderer/Shell.tsx` (dumb shell + ShellApi
