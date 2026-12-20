@@ -82,8 +82,18 @@ export function setStreamSink(fn) { _streamSink = typeof fn === 'function' ? fn 
 export function getStreamSink() { return _streamSink; }
 export function hasUiSink() { return Boolean(_uiSink || _streamSink); }
 
+// M93: event sink — hook mentah buat web UI (SSE). Dipanggil sebelum jalur
+// uiSink/console, jadi tipe aslinya (reasoning/read/done/todo/...) tetap kebawa.
+let _eventSink = null;
+export function setEventSink(fn) { _eventSink = typeof fn === 'function' ? fn : null; }
+export function getEventSink() { return _eventSink; }
+function emitEvent(kind, text) {
+  if (_eventSink) { try { _eventSink(String(kind), String(text ?? '')); } catch { /* sink ga boleh matiin */ } }
+}
+
 export function print(type, text) {
   text = text || '';
+  emitEvent(type, text);
   if (_uiSink) {
     // Map tipe UI → kind shell
     const kindMap = {
@@ -104,6 +114,7 @@ export function print(type, text) {
 }
 
 export function printBlock(text, indentN) {
+  emitEvent('block', text);
   if (_uiSink) {
     _uiSink('block', String(text));
     return;
@@ -122,6 +133,7 @@ export function printBlock(text, indentN) {
 export function printAssistantReply(text) {
   const t = String(text ?? '');
   if (!t.trim()) return;
+  emitEvent('assistant', t);
   if (_streamSink) {
     _streamSink(t);
     return;
@@ -210,6 +222,7 @@ var ACTION_ICONS = {
 };
 
 export function actionIndicator(action, detail) {
+  emitEvent('action', detail ? `${action} ${detail}` : String(action));
   var meta = ACTION_ICONS[action] || { icon: '\u25B6', color: 'white' };
   var fn = chalk[meta.color] || chalk.white;
   var label = String(action).toUpperCase().padEnd(10);

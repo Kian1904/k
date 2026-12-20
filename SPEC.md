@@ -438,6 +438,23 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   di repl startup + tiap `planStep` (ensure idempotent).
 - Test: `tests/test-plugins-m92.mjs` — 34 pass, 0 fail. Suite 2144 pass / 0 fail, 141 file.
 
+**M93 — `kian web` (WS-2): web UI di browser (gantiin TUI Ink yang bermasalah):**
+- `kian web [--port N]` (env `KIAN_WEB_PORT`, default 3080, bind 127.0.0.1 — server
+  jalan di Termux, jadi akses file penuh; browser cuma tampilan via HTTP).
+- `src/web/server.ts` — node:http, tanpa dependency baru: `GET /` (ui.html),
+  `GET /api/state`, `POST /api/chat` (SSE), `POST /api/approve`, `POST /api/answer`,
+  `POST /api/mode`.
+- `src/web/session.ts` — `WebSession`: pipeline SAMA dengan REPL (classifyIntent →
+  runCasual | runInstruction); approval & ask_user lewat SSE + POST jawaban
+  (timeout: approval 10 mnt → deny, answer 15 mnt → ''); command /clear, /mode, /help.
+- `src/web/ui.html` — dark, mobile-friendly: chat bubbles, trace step
+  (reasoning/action/pre), kartu approval (Allow once/session/deny/condition),
+  kartu ask_user (options), todo, status bar (model/mode/agent/cwd), auto-scroll.
+- `src/ui.js` — `setEventSink(fn)`: hook mentah (print→(type,text), printBlock→
+  ('block',text), actionIndicator→('action', ...)); web pasang sink selama SSE.
+- `index.js` — subcommand `kian web` + `--help`; typo CJK di komentar dibersihkan.
+- Test: `tests/test-web-m93.mjs` — 18 pass, 0 fail. Suite 2162 pass / 0 fail, 142 file.
+
 
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
