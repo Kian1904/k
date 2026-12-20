@@ -386,6 +386,17 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   instabox` → connection tersimpan bawa apiKey dari env.
 - Test: `tests/test-mcp-catalog-m89.mjs` (17). Suite 2041 pass / 0 fail, 138 file.
 
+**M90 — test SEMUA built-in tool agent (E2E, 18 action + done):**
+- `tests/test-all-builtin-tools-m90.mjs` — tiap action di tool registry
+  dijalankan lewat `runTask` asli + mock provider; yang dicek = EFEK NYATA,
+  bukan cuma "reply-nya keparse": `write`, `read`, `list_dir`, `edit`, `append`,
+  `mkdir`, `delete`, `rename`, `move`, `bash`, `python`, `node`, `remember`
+  (cek db decision), `chat`, `delegate` (CLI `qwen` palsu di PATH; skip di
+  win32), `web_search` (fetch stub serper), `web_fetch` (fetch + dns stub
+  example.test), `mcp_call` (mock MCP server lokal: discovery + echo), `done`
+  (setelah ada bukti write+read — done tanpa bukti ditolak contract gate).
+- 22 pass, 0 fail, 0 skip (Termux; python ada). Suite 2063 pass / 0 fail, 139 file.
+
 
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
