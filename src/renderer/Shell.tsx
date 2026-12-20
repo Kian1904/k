@@ -16,6 +16,7 @@ import { Footer } from './Footer.tsx';
 import { DialogManager } from './DialogManager.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { createNormalizedStdin } from '../core/stdin-normalize.ts';
+import { PickerPanel } from './PickerPanel.tsx';
 import type { ShellLine, ShellState, ShellApi, TraceStep, SidebarState } from './types.ts';
 
 export const DESKTOP_MIN_WIDTH = 100;
@@ -196,7 +197,7 @@ export function Shell({
   const sidebarWidth = 28;
 
   const mainContent = state.picker ? (
-    <DialogManager
+    <PickerPanel
       picker={state.picker}
       currentProvider={state.provider}
       currentModel={state.currentModel}

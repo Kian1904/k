@@ -17,6 +17,7 @@ import React, { useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import { DescriptiveRadioButtonSelect, type DescriptiveRadioSelectItem } from './SelectionList.tsx';
 import type { ModelEntry, ProviderCatalog } from '../core/model-catalog.ts';
+import { DetailPanel, formatContextWindow } from './picker-shared.tsx';
 
 export interface ModelPickerProps {
   catalogs: ProviderCatalog[];
@@ -37,30 +38,7 @@ export function flattenCatalog(catalogs: ProviderCatalog[]): ModelEntry[] {
   return out;
 }
 
-/** Format ctx: 1.048.576 tokens (pola Qwen formatContextWindow). */
-export function formatContextWindow(size?: number): string {
-  if (!size) return '(unknown)';
-  return `${size.toLocaleString('en-US')} tokens`;
-}
 
-/** Format modality (Qwen: text-only / image+text). */
-export function formatModalities(): string {
-  return 'text';
-}
-
-/** Baris detail: label rata kiri 16 kolom + nilai. */
-function DetailRow({ label, value }: { label: string; value: React.ReactNode }): React.ReactElement {
-  return (
-    <Box>
-      <Box minWidth={16} flexShrink={0}>
-        <Text color="gray">{label}:</Text>
-      </Box>
-      <Box flexGrow={1} flexDirection="row" flexWrap="wrap">
-        <Text>{value}</Text>
-      </Box>
-    </Box>
-  );
-}
 
 const MAX_MODEL_ITEMS_TO_SHOW = 10;
 // Dialog chrome (pola Qwen MODEL_DIALOG_FIXED_ROWS).
@@ -165,10 +143,8 @@ export function ModelPicker({
           ),
         );
 
-  const providerBase = (pid: string) =>
-    catalogs.find((c) => c.provider === pid)?.baseUrl ?? '(default)';
-  const providerHasKey = (pid: string) =>
-    catalogs.find((c) => c.provider === pid)?.hasKey ?? false;
+  const providerMeta: Record<string, { baseUrl?: string; hasKey?: boolean }> = {};
+  for (const c of catalogs) providerMeta[c.provider] = { baseUrl: c.baseUrl, hasKey: c.hasKey };
 
   return (
     <Box flexDirection="column" paddingX={1}>
@@ -191,29 +167,7 @@ export function ModelPicker({
           maxItemsToShow={maxItemsToShow}
         />
       </Box>
-
-      {highlighted && !compactDialog ? (
-        <Box marginTop={1} flexDirection="column">
-          <Box
-            borderStyle="single"
-            borderTop
-            borderBottom={false}
-            borderLeft={false}
-            borderRight={false}
-            borderColor="gray"
-          />
-          <DetailRow label="Modality" value={formatModalities()} />
-          <DetailRow
-            label="Context Window"
-            value={formatContextWindow(highlighted.contextLength)}
-          />
-          <DetailRow label="Base URL" value={providerBase(highlighted.provider)} />
-          <DetailRow
-            label="API Key"
-            value={providerHasKey(highlighted.provider) ? '(set)' : '(not set)'}
-          />
-        </Box>
-      ) : null}
+      <DetailPanel highlighted={highlighted} providerMeta={providerMeta} compact={compactDialog} />
     </Box>
   );
 }

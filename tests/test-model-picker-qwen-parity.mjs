@@ -37,6 +37,7 @@ async function main() {
   const listSrc = fs.readFileSync('src/renderer/SelectionList.tsx', 'utf8');
   const pickerSrc = fs.readFileSync('src/renderer/ModelPicker.tsx', 'utf8');
   const dialogSrc = fs.readFileSync('src/renderer/DialogManager.tsx', 'utf8');
+  const sharedSrc = fs.readFileSync('src/renderer/picker-shared.tsx', 'utf8');
 
   await test('parity: list radio bernomor (cursor › + nomor)', async () => {
     assert.ok(listSrc.includes("isSelected ? '›' : ' '"), "cursor '›' ala Qwen");
@@ -55,13 +56,13 @@ async function main() {
 
   await test('parity: detail panel Modality/Context Window/Base URL/API Key', async () => {
     for (const label of ['Modality', 'Context Window', 'Base URL', 'API Key']) {
-      assert.ok(pickerSrc.includes(`label="${label}"`), `detail row ${label} di ModelPicker`);
+      assert.ok(sharedSrc.includes(`label="${label}"`), `detail row ${label} di picker-shared`);
     }
   });
 
   await test('parity: formatContextWindow = en-US + " tokens"', async () => {
     assert.ok(
-      pickerSrc.includes("size.toLocaleString('en-US')") && pickerSrc.includes('tokens'),
+      sharedSrc.includes("size.toLocaleString('en-US')") && sharedSrc.includes('tokens'),
       'format ctx ala Qwen',
     );
   });
@@ -86,7 +87,7 @@ async function main() {
   });
 
   await test('parity: DetailRow label minWidth 16', async () => {
-    assert.ok(pickerSrc.includes('minWidth={16}'), 'label kolom 16 ala Qwen');
+    assert.ok(sharedSrc.includes('minWidth={16}'), 'label kolom 16 ala Qwen (picker-shared.tsx)');
   });
 
   await test('blacklist: model terlarang tidak pernah tampil di picker', async () => {

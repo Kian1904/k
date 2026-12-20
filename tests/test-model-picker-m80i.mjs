@@ -147,13 +147,16 @@ async function main() {
   });
 
   await test('picker: dialog nampilin nomor + detail (Modality/Context Window/Base URL/API Key)', async () => {
-    const src = fs.readFileSync('src/renderer/DialogManager.tsx', 'utf8');
-    assert.ok(src.includes('showNumbers={true}'), 'list bernomor (quick-select angka)');
-    assert.ok(src.includes('DescriptiveRadioButtonSelect'), 'pakai list radio Qwen-style');
-    assert.ok(src.includes('label="Modality"'), 'detail Modality');
-    assert.ok(src.includes('label="Context Window"'), 'detail Context Window');
-    assert.ok(src.includes('label="Base URL"'), 'detail Base URL');
-    assert.ok(src.includes('label="API Key"'), 'detail API Key');
+    // Detail sudah dipindah ke picker-shared.tsx, PickerPanel/DialogManager pakai import
+    const shared = fs.readFileSync('src/renderer/picker-shared.tsx', 'utf8');
+    assert.ok(shared.includes('showNumbers={true}') === false, 'showNumbers di DialogManager/Shell');
+    const panel = fs.readFileSync('src/renderer/PickerPanel.tsx', 'utf8');
+    assert.ok(panel.includes('showNumbers={true}'), 'PickerPanel list bernomor');
+    assert.ok(panel.includes('DescriptiveRadioButtonSelect'), 'pakai list radio Qwen-style');
+    assert.ok(shared.includes('label="Modality"'), 'shared DetailPanel punya Modality');
+    assert.ok(shared.includes('label="Context Window"'), 'shared DetailPanel punya Context Window');
+    assert.ok(shared.includes('label="Base URL"'), 'shared DetailPanel punya Base URL');
+    assert.ok(shared.includes('label="API Key"'), 'shared DetailPanel punya API Key');
   });
 
   await test('/model list: label provider ikut model id', async () => {
