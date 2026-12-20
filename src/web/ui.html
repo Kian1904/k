@@ -173,10 +173,21 @@
     cwd.textContent = s.cwd || ''; cwd.title = s.cwd || '';
   }
 
+  let lastDoneText = '';
   function dispatch(ev, d) {
     if (ev === 'state') applyState(d);
-    else if (ev === 'log') addLog(d.kind, d.text);
+    else if (ev === 'log') {
+      if (d.kind === 'done') lastDoneText = String(d.text || '');
+      addLog(d.kind, d.text);
+    }
     else if (ev === 'approval' || ev === 'ask_user') card(ev, d);
+    else if (ev === 'assistant') { if (d.text) bubble('assistant', d.text); }
+    else if (ev === 'turn_end') {
+      // Hasil akhir task — skip kalau identik dengan log DONE yang sudah tampil.
+      const r = String(d.result || '');
+      if (r && r.trim() !== lastDoneText.trim()) bubble('assistant', r);
+      lastDoneText = '';
+    }
     else if (ev === 'error') addLog('error', d.text || 'error');
     else if (ev === 'busy') setBusy(!!d.value);
     else if (ev === 'end') setBusy(false);
