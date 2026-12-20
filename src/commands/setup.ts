@@ -27,11 +27,13 @@ export async function handleSetup(arg?: string): Promise<void> {
     print('info', `  transport: ${cfg.transport}`);
     print('info', `  branch:    ${cfg.branch}`);
     print('info', `  auto:      ${cfg.auto ? 'ya (evolve otomatis setelah task)' : 'tidak'}`);
+    print('info', `  interval:  ${cfg.intervalMin} menit (auto-sync push+pull berkala; 0 = mati)`);
     print('info', '');
     print('info', 'Perintah:');
     print('info', '  /setup sync local');
     print('info', '  /setup sync cloud <remote-url> [git|http]');
     print('info', '  /setup sync auto on|off');
+    print('info', '  /setup sync interval <menit>   (auto-sync push+pull berkala; 0 = mati)');
     print('info', '  /setup wizard   (onboarding interaktif lagi)');
     print('info', '  /memory push | pull | syncall');
     return;
@@ -88,5 +90,27 @@ export async function handleSetup(arg?: string): Promise<void> {
     return;
   }
 
-  print('warn', 'Pakai: /setup sync local | cloud <url> [git|http] | auto on|off');
+  // M87 — auto-sync berkala (push + pull tiap N menit, cuma mode cloud).
+  if (action === 'interval') {
+    const raw = parts[2];
+    const n = Number(raw);
+    if (raw === undefined || !Number.isFinite(n) || n < 0) {
+      print('warn', 'Pakai: /setup sync interval <menit> (0 = mati)');
+      return;
+    }
+    const mins = Math.floor(n);
+    writeSyncConfig({ intervalMin: mins });
+    const cfg = readSyncConfig();
+    if (mins > 0 && cfg.mode !== 'cloud') {
+      print('warn', `Interval ${mins} menit diset, tapi mode masih local — auto-sync cuma jalan di mode cloud.`);
+      print('info', 'Pakai: /setup sync cloud <remote-url> [git|http]');
+      return;
+    }
+    print('model', mins > 0
+      ? `Auto-sync memory: tiap ${mins} menit (push + pull, saat idle).`
+      : 'Auto-sync memory: MATI.');
+    return;
+  }
+
+  print('warn', 'Pakai: /setup sync local | cloud <url> [git|http] | auto on|off | interval <menit>');
 }

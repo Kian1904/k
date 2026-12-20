@@ -13,6 +13,7 @@
 //     transport: git         # cloud saja: git | http
 //     branch: memory-sync    # branch tempat bundle ditulis (git)
 //     auto: false            # evolve pass otomatis setelah task selesai?
+//     intervalMin: 0         # M87: auto-sync (push+pull) tiap N menit; 0 = mati
 //
 // Written by K'
 
@@ -32,6 +33,8 @@ export interface SyncConfig {
   branch: string;
   /** Evolve pass otomatis setelah task selesai (local mode). */
   auto: boolean;
+  /** Auto-sync berkala (push+pull) tiap N menit; 0 = mati (M87). */
+  intervalMin: number;
 }
 
 export const SYNC_DEFAULTS: SyncConfig = {
@@ -40,6 +43,7 @@ export const SYNC_DEFAULTS: SyncConfig = {
   transport: 'git',
   branch: 'memory-sync',
   auto: false,
+  intervalMin: 0,
 };
 
 /** Baca config sync dari config.local.yaml (merge dengan default). */
@@ -56,6 +60,9 @@ export function readSyncConfig(configPath = CONFIG_LOCAL_PATH): SyncConfig {
     if (s.transport === 'git' || s.transport === 'http') out.transport = s.transport;
     if (typeof s.branch === 'string' && s.branch) out.branch = s.branch;
     if (typeof s.auto === 'boolean') out.auto = s.auto;
+    if (typeof s.intervalMin === 'number' && Number.isFinite(s.intervalMin)) {
+      out.intervalMin = Math.max(0, Math.floor(s.intervalMin));
+    }
   } catch {
     // config rusak → default (jangan crash boot)
   }
@@ -83,6 +90,7 @@ export function writeSyncConfig(
     transport: merged.transport,
     branch: merged.branch,
     auto: merged.auto,
+    intervalMin: merged.intervalMin,
   };
   fs.writeFileSync(configPath, stringifyMiniYaml(doc), 'utf8');
   return merged;

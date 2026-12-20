@@ -17,6 +17,7 @@ import { handleModel } from './commands/model.ts';
 import { setActiveShell } from './core/active-shell.ts';
 import { handleMemory } from './commands/memory.ts';
 import { handleTools } from './commands/tools.ts';
+import { createMemoryAutoSync } from './core/memory-auto-sync.ts';
 import { handleUsage } from './commands/usage.ts';
 import { handleConnect } from './commands/connect.ts';
 import { handleAuth } from './commands/auth.ts'; // BARU
@@ -131,6 +132,14 @@ async function startREPL() {
   // sejak M28; REPL belum.
   const askApproval = createApprovalQueue(approvalController);
 
+  // M87 (WS-1 sisa M76): auto-sync memory berkala. taskBusy=true selama task /
+  // plan / squad jalan → scheduler nunggu, ga rebutan sama kerjaan utama.
+  let taskBusy = false;
+  const withBusy = async (fn) => {
+    taskBusy = true;
+    try { return await fn(); } finally { taskBusy = false; }
+  };
+
   // Session stats
   const { stats, trackProvider, trackAction } = createSessionStats();
 
@@ -195,6 +204,11 @@ async function startREPL() {
   if (shell) shell.api.setState({ thread: threadId });
 
   printSystemMessage(`KIANNNNN aktif. Mode percakapan dimulai.\nKetik pesan kamu atau gunakan /command.\nGunakan /help untuk daftar perintah.`);
+
+  // M87: scheduler auto-sync — tick 30 dtk, yang nentuin jalan/gak = config
+  // `sync.intervalMin` + mode cloud (lihat core/memory-auto-sync.ts).
+  const autoSync = createMemoryAutoSync({ isBusy: () => taskBusy });
+  autoSync.start();
 
   while (true) {
     const input = await ask(PROMPT);
@@ -629,7 +643,7 @@ async function startREPL() {
         continue;
       }
       if (decision === 'fallback') {
-        await runInstruction(taskText, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval);
+        await withBusy(() => runInstruction(taskText, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval));
         continue;
       }
 
@@ -649,11 +663,11 @@ async function startREPL() {
         }
       };
       if (inkMode) inkInstance = startInkSquadUi(squadState);
-      const exec = await executePlan(p, {
+      const exec = await withBusy(() => executePlan(p, {
         originalInstruction: taskText,
         agentMd, availableTools, threadId,
         stats, trackProvider, trackAction, isDangerous, askApproval,
-      }, { onEvent });
+      }, { onEvent }));
       if (inkInstance?.unmount) inkInstance.unmount();
 
       sep();
@@ -796,7 +810,7 @@ async function startREPL() {
       }
       const cont = await ask('  Mau lanjut eksekusi task? (y/n): ');
       if (cont.trim().toLowerCase() === 'y') {
-        await runInstruction(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval);
+        await withBusy(() => runInstruction(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval));
       }
     }
     else {
@@ -808,7 +822,7 @@ async function startREPL() {
       if (shell) shell.api.setStatus('bekerja...');
 
       try {
-        await runInstruction(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval);
+        await withBusy(() => runInstruction(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval));
       } finally {
         if (shell) shell.api.setBusy(false);
         updateCtxIndicator(threadId);

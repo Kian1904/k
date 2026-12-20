@@ -107,7 +107,7 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
 - E2E terverifikasi di cloud machine: export 2 note → import device B →
   reindex 2 note → retrieval jalan.
 
-- **BELUM**: sync otomatis (schedule/daemon) — saat ini manual per-pakai.
+- **SELESAI (M87)**: sync otomatis berkala — `/setup sync interval <menit>` → push+pull dua arah saat idle (lihat M87).
 
 **M77 — audit CI (17 Des 2026):**
 - Bukti: commit `f06df81` (SEBELUM fix) → run `49890241969` merah di Windows
@@ -336,6 +336,22 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   berikutnya.
 - `/tools` sekarang juga nampilin MCP pool; `/tools mcp` = daftar MCP saja.
 - Test: `tests/test-mcp-first-m86.mjs` (27). Suite 1983 pass / 0 fail, 135 file.
+
+**M87 — auto-sync memory berkala (WS-1 sisa M76):**
+- Sebelumnya sync cloud cuma manual (`/memory push|pull|syncall`) atau push
+  sekali setelah task selesai (kalau `sync.auto`). Hasil evolve dari cloud /
+  device lain baru ketarik kalau user inget `/memory pull`.
+- `src/core/memory-auto-sync.ts` (BARU): `createMemoryAutoSync({readConfig,
+  sync, isBusy, now, tickMs}) → {tick, start, stop, status}`. `tick()`:
+  mode harus cloud + `sync.intervalMin > 0`, lewat kalau ada task jalan
+  (`isBusy`), lewat kalau sync lain in-flight, lewat kalau belum jatuh tempo;
+  kalau jalan → push + pull dua arah (git atau http). Error → hasil `ok:false`,
+  tidak pernah throw. `start()` = setInterval 30 dtk + `unref()`.
+- Config: `sync.intervalMin` (default 0 = mati, di-clamp >= 0).
+  `/setup sync interval <menit>`; `/setup` status nampilin baris interval.
+- `src/repl.js`: scheduler di-start sebelum loop utama; `taskBusy` + `withBusy`
+  membungkus runInstruction / executePlan → tick nunggu task selesai.
+- Test: `tests/test-memory-auto-sync-m87.mjs` (25). Suite 2008 pass / 0 fail, 136 file.
 
 
 ### WS-2 — TUI v2 (fondasi visual)
