@@ -372,6 +372,20 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   hint-nya juga.
 - Test: 16 pass. Suite 2024 pass / 0 fail, 137 file.
 
+**M89 — MCP catalog: connector Instabox (WS-4 T3 lanjutan):**
+- `mcp/catalog/instabox.js` (BARU): entry `instabox` — `url`
+  `https://api.instabox.sh/mcp` (publik, bukan rahasia), `envKeyVar:
+  MCP_INSTABOX_API_KEY`, `envUrlVar: MCP_INSTABOX_URL` (override), `requiresKey: true`.
+- `mcp/catalog/index.js`: `requiresKey` → entry tidak ditawarkan kalau key belum
+  ada (prinsip lama: jangan tawarin connector mati). `resolveCatalog({})` tetap
+  0 entry — kontrak test lama aman.
+- KIAN `.env`: `MCP_INSTABOX_API_KEY` (key akun Kian1904 / kian-build).
+- Live check: `initialize` + `tools/list` → 12 tool (create_machine, exec,
+  read_file, write_file, list_machines, suspend_machine, …); `discoverTools()`
+  KIAN → 12 tool. `/connect catalog` → `instabox`; `/connect catalog add
+  instabox` → connection tersimpan bawa apiKey dari env.
+- Test: `tests/test-mcp-catalog-m89.mjs` (17). Suite 2041 pass / 0 fail, 138 file.
+
 
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
