@@ -33,7 +33,8 @@ function nowIso() {
 }
 
 export function defaultArtifactDir() {
-  return path.join(os.homedir(), '.kian_data', 'artifacts');
+  // M91 fix: hormati HOME (di Windows os.homedir() = USERPROFILE).
+  return path.join(process.env.HOME || os.homedir(), '.kian_data', 'artifacts');
 }
 
 /**

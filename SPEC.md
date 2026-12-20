@@ -412,6 +412,10 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
 - Agents: researcher/coder/reviewer dapat glob/grep/todo/ask_user.
 - `buildHistoryText` + `summarizeEntry` (context-compaction) nampilin 4 action baru.
 - Test: `tests/test-core-tools-m91.mjs` — 46 pass, 0 fail. Suite 2110 pass / 0 fail, 140 file.
+- **Fix Windows CI (M91):** `mcp/registry.js` + `src/experimental/artifact-registry.js`
+  pakai `process.env.HOME || os.homedir()` — di Windows `os.homedir()` baca
+  USERPROFILE, jadi isolasi HOME test (m89/mcp-client/m90) gagal (5 fail di
+  windows-latest, 3 node).
 
 
 ### WS-2 — TUI v2 (fondasi visual)

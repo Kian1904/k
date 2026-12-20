@@ -10,9 +10,15 @@ import os from 'os';
 
 // M46: pakai folder lama kalau ada, biar koneksi MCP hasil setup sebelumnya
 // gak hilang setelah rename.
+// M91 fix: Windows os.homedir() baca USERPROFILE, bukan HOME — hormati HOME
+// dulu supaya test/sandbox (dan user yang override HOME) tetap terisolasi.
+function homeDir() {
+  return process.env.HOME || os.homedir();
+}
+
 function resolveDataDir() {
-  const nextDir = path.join(os.homedir(), '.kian_data');
-  const legacyDir = path.join(os.homedir(), '.krouter_data');
+  const nextDir = path.join(homeDir(), '.kian_data');
+  const legacyDir = path.join(homeDir(), '.krouter_data');
   if (fs.existsSync(nextDir)) return nextDir;
   if (fs.existsSync(legacyDir)) return legacyDir;
   return nextDir;
