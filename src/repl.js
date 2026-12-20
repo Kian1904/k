@@ -42,6 +42,11 @@ let approvalMode = normalizeMode(readEnv('MODE')) || MODES.SAFE;
 // Sengaja opt-in: squad itu N panggilan LLM, gak boleh jalan diam-diam.
 let autoRoute = readEnv('AUTOROUTE') === '1';
 
+// M96 — shell TUI disimpan di scope modul supaya helper (updateCtxIndicator,
+// updateModelLabel, wireProviderHook) bisa akses. Sebelumnya `shell` cuma
+// lokal di startREPL → helper module-level kena "shell is not defined".
+let shell = null;
+
 async function startREPL() {
   // M68 tahap-4: tui.js ANSI-manual dihapus — ink shell satu-satunya TUI.
   // Fallback non-TTY = plain text, tanpa clear-screen manual.
@@ -60,7 +65,7 @@ async function startREPL() {
   // (print/printBlock/dll) di-redirect ke shell, dan input diambil dari shell.
   // Kalau tidak, fallback ke readline seperti biasa — perilaku lama tetap utuh.
   const useInkShell = shouldUseInk();
-  let shell = null;
+  shell = null;
   let shellInputResolve = null;
   let shellInputQueue = [];
   // M80i — shell instance global, biar /model pick bisa buka picker di TUI
@@ -216,6 +221,7 @@ async function startREPL() {
   let threadId = createThread();
   print('info', `Thread #${threadId} dibuat untuk sesi ini.`);
   if (shell) shell.api.setState({ thread: threadId });
+  updateCtxIndicator(threadId);
 
   printSystemMessage(`KIANNNNN aktif. Mode percakapan dimulai.\nKetik pesan kamu atau gunakan /command.\nGunakan /help untuk daftar perintah.`);
 
@@ -816,6 +822,7 @@ async function startREPL() {
         process.stdout.write(`> ${instruction}\n`);
         process.stdout.write(`KIANNNNN: ${response}\n`);
       }
+      updateCtxIndicator(threadId);
     }
     else if (intent === 'hybrid') {
       const response = await runCasual(instruction, [], stats, trackProvider, trackAction);
@@ -835,6 +842,7 @@ async function startREPL() {
       if (cont.trim().toLowerCase() === 'y') {
         await withBusy(() => runInstruction(instruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval, askUser));
       }
+      updateCtxIndicator(threadId);
     }
     else {
       logStep({ threadId, role: 'user', content: instruction });
@@ -950,14 +958,26 @@ async function runEvolveIfIdle() {
 function updateCtxIndicator(threadId) {
   if (!shell) return;
   import('./context-compaction.js')
-    .then(({ estimateTokens }) => {
+    .then(async ({ estimateTokens }) => {
+      const { getRecentConversation } = await import('./db.ts');
       const history = getRecentConversation(threadId, 200);
       const chars = history
         .map((h) => (typeof h.content === 'string' ? h.content : JSON.stringify(h.content ?? '')))
         .join('\n');
       const used = estimateTokens(chars);
-      const pct = Math.max(0, Math.min(100, Math.round((used / 32000) * 100)));
-      shell.api.setState({ ctxPercent: pct });
+      // M96 — context window diambil dari /models provider (fallback 32k).
+      let limit = 32000;
+      try {
+        const { loadProviders } = await import('./providers-registry.ts');
+        const primary = getModelPrimary();
+        const p = loadProviders().find((x) => x.name === primary);
+        if (p) {
+          const { getContextWindow } = await import('./core/context-window.ts');
+          limit = await getContextWindow(p.name, p.model);
+        }
+      } catch { /* fallback 32k */ }
+      const pct = Math.max(0, Math.min(100, Math.round((used / limit) * 100)));
+      shell.api.setState({ ctxPercent: pct, ctxUsed: used, ctxLimit: limit });
     })
     .catch(() => {
       // silent — indikator bukan fitur kritis

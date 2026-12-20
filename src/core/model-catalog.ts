@@ -87,8 +87,14 @@ async function fetchLiveModels(
         signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) return { models: [], error: `HTTP ${res.status}` };
-      const j = (await res.json()) as { data?: Array<{ id: string }> };
-      return { models: (j.data ?? []).map((m) => ({ id: m.id, provider })) };
+      const j = (await res.json()) as { data?: Array<{ id: string; context_window?: number; context_length?: number }> };
+      return {
+        models: (j.data ?? []).map((m) => ({
+          id: m.id,
+          provider,
+          contextLength: m.context_window ?? m.context_length,
+        })),
+      };
     }
 
     if (isGroq) {
@@ -97,8 +103,14 @@ async function fetchLiveModels(
         signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) return { models: [], error: `HTTP ${res.status}` };
-      const j = (await res.json()) as { data?: Array<{ id: string }> };
-      return { models: (j.data ?? []).map((m) => ({ id: m.id, provider })) };
+      const j = (await res.json()) as { data?: Array<{ id: string; context_window?: number; context_length?: number }> };
+      return {
+        models: (j.data ?? []).map((m) => ({
+          id: m.id,
+          provider,
+          contextLength: m.context_window ?? m.context_length,
+        })),
+      };
     }
 
     if (isMistral) {

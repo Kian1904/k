@@ -57,6 +57,8 @@ export interface ShellState {
   status: string;
   traceSteps?: TraceStep[];
   ctxPercent?: number;
+  ctxUsed?: number;
+  ctxLimit?: number;
   evolveQueue?: number;
   toolTally?: Record<string, number>;
   costUsd?: number;

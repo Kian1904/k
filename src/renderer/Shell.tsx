@@ -243,6 +243,8 @@ export function Shell({
         mode={state.mode}
         cwd={state.cwd}
         ctxPercent={state.ctxPercent}
+        ctxUsed={state.ctxUsed}
+        ctxLimit={state.ctxLimit}
         evolveQueue={state.evolveQueue}
         busy={state.busy}
         status={state.status}

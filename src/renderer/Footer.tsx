@@ -9,6 +9,8 @@ export function Footer({
   mode,
   cwd,
   ctxPercent,
+  ctxUsed,
+  ctxLimit,
   evolveQueue,
   busy,
   status,
@@ -19,6 +21,8 @@ export function Footer({
   mode: string;
   cwd?: string;
   ctxPercent?: number;
+  ctxUsed?: number;
+  ctxLimit?: number;
   evolveQueue?: number;
   busy?: boolean;
   status?: string;
@@ -28,7 +32,7 @@ export function Footer({
   return (
     <>
       {ctxPercent !== undefined || toolTally !== undefined || (evolveQueue !== undefined && evolveQueue > 0) ? (
-        <StatusBar state={{ model, ctxPercent, mode, evolveQueue, costUsd, toolTally }} />
+        <StatusBar state={{ model, ctxPercent, ctxUsed, ctxLimit, mode, evolveQueue, costUsd, toolTally }} />
       ) : (
         <Box paddingX={1}>
           <Text color="gray">

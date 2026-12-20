@@ -11,6 +11,8 @@ import { Box, Text } from 'ink';
 export interface StatusBarState {
   model: string;
   ctxPercent?: number;     // 0–100
+  ctxUsed?: number;        // token terpakai di context (live)
+  ctxLimit?: number;       // context window model (token)
   mode?: string;           // SAFE / WELL-WELL / YOLO
   evolveQueue?: number;    // jumlah note yang nunggu evolve pass
   costUsd?: number;
@@ -24,9 +26,21 @@ function ctxBar(pct: number): string {
 
 export { ctxBar };
 
+/** Format token ringkas: 131072 → 131.1k, 1048576 → 1.0M. */
+export function fmtTokens(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return '0';
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return String(Math.round(n));
+}
+
 export function StatusBar({ state }: { state: StatusBarState }): React.ReactElement {
   const ctx = state.ctxPercent ?? 0;
   const ctxColor = ctx >= 80 ? 'red' : ctx >= 55 ? 'yellow' : 'green';
+  const usage =
+    state.ctxUsed !== undefined && state.ctxLimit !== undefined
+      ? ` · ${fmtTokens(state.ctxUsed)}/${fmtTokens(state.ctxLimit)}`
+      : '';
   const tally = Object.entries(state.toolTally ?? {});
   const tallyText = tally.length
     ? tally.map(([t, n]) => `${t}×${n}`).join(' · ')
@@ -49,6 +63,7 @@ export function StatusBar({ state }: { state: StatusBarState }): React.ReactElem
         <Text color={ctxColor}>
           {ctxBar(ctx)} {ctx}%
         </Text>
+        {usage && <Text color="gray">{usage}</Text>}
         {state.mode && (
           <>
             <Text color="gray"> · </Text>
