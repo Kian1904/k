@@ -217,6 +217,9 @@ function evidenceFromHistory(history: ReviewHistoryEntry[], contract: ReviewCont
   const hasBash = verified.some(h => h.action === 'bash');
   const hasWeb = verified.some(h => ['web_search', 'web_fetch'].includes(h.action!));
   const hasRead = verified.some(h => ['read', 'list_dir'].includes(h.action!));
+  // M110: gh / mcp_call / grep / glob juga bukti nyata (task tanya-jawab
+  // dari `gh` dulu di-REJECT review → model ngulang gh terus).
+  const hasOtherReal = verified.some(h => ['gh', 'mcp_call', 'grep', 'glob'].includes(h.action!));
 
   const acceptance = Array.isArray(contract?.acceptance) ? contract!.acceptance! : [];
   return acceptance.map(criterion => {
@@ -230,7 +233,7 @@ function evidenceFromHistory(history: ReviewHistoryEntry[], contract: ReviewCont
       if (hasBash) evidence = 'pengukuran aktual';
     } else {
       // baseline
-      if (hasEdit || hasBash || hasWeb || hasRead) evidence = 'aksi nyata terverifikasi';
+      if (hasEdit || hasBash || hasWeb || hasRead || hasOtherReal) evidence = 'aksi nyata terverifikasi';
     }
     return {
       id: criterion.id,

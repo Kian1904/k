@@ -1203,6 +1203,14 @@ export async function runTask(
         print('error', ghRes.error || 'gh gagal');
         pushHistory({ action: 'gh', target: step.target, approved: true, verified: false, error: ghRes.error || 'gh gagal' });
         consecutiveFailures++;
+        // M110: gh gagal terus → stop, jangan biarin loop (dulu: model ngulang
+        // gh dengan TARGET username → error → ngulang lagi).
+        if (consecutiveFailures >= 5) {
+          const stopMsg = `Task dihentikan: gh gagal ${consecutiveFailures}x berturut-turut (${ghRes.error || 'error'}).`;
+          print('stop', stopMsg);
+          journalLog({ type: 'status', status: TASK_STATUS.FAILED, reason: 'gh failures' });
+          return stopMsg;
+        }
       }
       if (threadId) {
         logStep({ threadId, role: 'assistant', content: `gh ${sub}: ${ghRes.ok ? ghRes.out : ghRes.error}`, actionType: 'gh', reasoning: step.reasoning, approved: true });

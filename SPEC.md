@@ -3010,3 +3010,29 @@ compact context (`compactHistory` di prompt + `shrinkHistory` in-memory) dan gua
 
 **Verifikasi:** `tests/test-unlimited-loop-m110.mjs` 17 pass; suite 2491 pass, 0 fail |
 160 file; tsc 0.
+
+### M110 — Fix loop gh (task tanya-jawab) + temp dir test numpuk
+
+**Gejala:** "apa repo yang paling aktif ku di github?" → gh repo_list sukses berkali-kali,
+`ACTION: done` ditolak terus, loop gak jelas. Plus folder `.tmp-kian-m51-*` / `.tmp-kian-m58-*`
+numpuk di repo tiap suite jalan.
+
+**Akar masalah:**
+1. `evidenceForContract` (core/evidence.ts) + `evidenceFromHistory` (review-engine.ts):
+   kriteria `baseline` cuma nerima bukti edit/bash/web/read — `gh` (dan mcp_call, grep,
+   glob) dianggap bukan bukti → done ditolak → model ngulang gh.
+2. `gh issue_list/pr_list` dengan TARGET username ("Kian1904") → gh error; model ngulang.
+3. `gh repo_list` tidak urut aktivitas (updatedAt) → model gak bisa jawab "paling aktif".
+4. Test benchmark + test-orchestrator bikin mkdtemp di ROOT repo → numpuk kalau suite di-kill.
+
+**Fix:**
+- evidence.ts + review-engine.ts: `gh`, `mcp_call`, `grep`, `glob` (verified) dihitung bukti nyata.
+- gh.ts: `badRepoTarget()` — TARGET issue/PR wajib owner/repo, error nyebut contoh + saran
+  `SUB: repo_list`; `ghRepoList` pakai `pushedAt`, urut paling baru, format "push terakhir YYYY-MM-DD".
+- tool-registry format gh: aturan repo_list tanpa TARGET, TARGET owner/repo, langsung done
+  kalau data cukup.
+- run-task: gh gagal 5x berturut → stop dengan pesan.
+- tests: TMP_HOME/WORK_DIR pindah ke os.tmpdir(); folder `.tmp-kian-*` lama dihapus.
+
+**Verifikasi:** repro mock (gh repo_list → done) selesai 2 panggilan, summary diterima.
+`tests/test-gh-answer-gate-m110.mjs` 16 pass.

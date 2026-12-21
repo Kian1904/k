@@ -193,12 +193,18 @@ INCLUDE: <opsional: filter file, contoh: *.ts>`,
 REASONING: <alasan singkat>
 ACTION: gh
 SUB: <auth_status | user | repo_list | issue_list | pr_list | issue_create | pr_create>
-TARGET: <opsional: owner/repo atau nomor; kosongkan buat repo ini>
+TARGET: <opsional: owner/repo ATAU nomor issue/PR; kosongkan buat repo ini>
 TITLE: <opsional, wajib utk issue_create / pr_create>
 BODY: <opsional, isi issue/PR>
 
 Baca (read-only): auth_status, user, repo_list, issue_list, pr_list.
-Nulis (issue_create, pr_create) minta approval dulu.`,
+Nulis (issue_create, pr_create) minta approval dulu.
+
+Aturan:
+- repo_list TIDAK pakai TARGET (semua repo milik akun lo, urut push terbaru).
+- TARGET buat issue/PR WAJIB bentuk owner/repo (contoh Kian1904/k) — jangan isi username doang.
+- Kalau data yang dibutuhkan sudah dapat, langsung ACTION: done + SUMMARY jawabannya.
+  Jangan panggil gh yang sama berulang kali.`,
   },
   {
     name: 'done',

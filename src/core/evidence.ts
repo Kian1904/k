@@ -42,6 +42,14 @@ export function evidenceForContract(history: EvidenceHistoryItem[] = [], contrac
   const hasBashOk = verified.some(h => h.action === 'bash');
   const hasWebEvidence = verified.some(h => ['web_search', 'web_fetch'].includes(h.action as string));
   const hasReadBack = verified.some(h => ['read', 'list_dir'].includes(h.action as string));
+  // M110: gh / mcp_call / grep / glob juga bukti nyata — dulu cuma read/list_dir,
+  // jadi task yang jawabannya dari `gh` (mis. "repo paling aktif ku apa?") dianggap
+  // belum terbukti → done ditolak → model ngulang gh terus.
+  const hasGhEvidence = verified.some(h => h.action === 'gh');
+  const hasMcpEvidence = verified.some(h => h.action === 'mcp_call');
+  const hasSearchToolEvidence = verified.some(h => ['grep', 'glob'].includes(h.action as string));
+  const hasRealEvidence = hasEditVerified || hasBashOk || hasWebEvidence || hasReadBack
+    || hasGhEvidence || hasMcpEvidence || hasSearchToolEvidence;
   const hasAnyFailure = failed.length > 0;
 
   const results: EvidenceResult[] = [];
@@ -68,6 +76,8 @@ export function evidenceForContract(history: EvidenceHistoryItem[] = [], contrac
     } else if (criterion.source === 'diagnosis') {
       if (hasBashOk) evidence = 'output command aktual dipakai sebagai bukti diagnosis';
     } else if (hasEditVerified || hasBashOk || hasWebEvidence || hasReadBack) {
+      evidence = `aksi nyata terverifikasi (${verified.length} aksi lolos pemeriksaan)`;
+    } else if (hasRealEvidence) {
       evidence = `aksi nyata terverifikasi (${verified.length} aksi lolos pemeriksaan)`;
     }
 

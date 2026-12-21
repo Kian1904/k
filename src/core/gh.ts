@@ -55,13 +55,17 @@ export function ghUser(): { ok: boolean; login?: string; name?: string; error?: 
   }
 }
 
-/** Daftar repo milik user. */
+/** Daftar repo milik user (urut paling baru di-push = paling aktif). */
 export function ghRepoList(limit = 10): { ok: boolean; out: string; error?: string } {
-  const r = runGh(['repo', 'list', '--limit', String(limit), '--json', 'nameWithOwner,description,visibility,updatedAt']);
+  const r = runGh(['repo', 'list', '--limit', String(limit), '--json', 'nameWithOwner,description,visibility,pushedAt,updatedAt']);
   if (!r.ok) return { ok: false, out: '', error: r.err || 'gh repo list gagal' };
   try {
     const arr = JSON.parse(r.out);
-    const lines = arr.map((x: any) => `${x.nameWithOwner}${x.visibility ? ` [${x.visibility}]` : ''}${x.description ? ` — ${x.description}` : ''}`);
+    arr.sort((a: any, b: any) => new Date(b.pushedAt || 0).getTime() - new Date(a.pushedAt || 0).getTime());
+    const lines = arr.map((x: any) => {
+      const when = x.pushedAt ? ` — push terakhir ${String(x.pushedAt).slice(0, 10)}` : '';
+      return `${x.nameWithOwner}${x.visibility ? ` [${x.visibility}]` : ''}${x.description ? ` — ${x.description}` : ''}${when}`;
+    });
     return { ok: true, out: lines.join('\n') || '(belum ada repo)' };
   } catch {
     return { ok: true, out: r.out };
@@ -116,8 +120,20 @@ export function ghPrCreate(title: string, body?: string, target?: string): { ok:
   return { ok: true, out: r.out };
 }
 
+/** Target repo harus owner/repo — "Kian1904" doang bikin gh error & model ngulang. */
+function badRepoTarget(target?: string): string | null {
+  if (!target || !target.trim()) return null;
+  if (/^[^/\s]+\/[^/\s]+$/.test(target.trim())) return null;
+  return `TARGET "${target}" bukan owner/repo (contoh: Kian1904/k). Kalau belum tahu repo-nya, pakai SUB: repo_list dulu — jangan tebak.`;
+}
+
 /** Jalankan subcommand gh berdasarkan nama. */
 export function runGhSub(sub: string, opts: { target?: string; title?: string; body?: string } = {}): { ok: boolean; out: string; error?: string } {
+  const repoSubs = ['issue_list', 'pr_list', 'issue_create', 'pr_create'];
+  if (repoSubs.includes(sub)) {
+    const bad = badRepoTarget(opts.target);
+    if (bad) return { ok: false, out: '', error: bad };
+  }
   switch (sub) {
     case 'auth_status': {
       const a = ghAuthStatus();

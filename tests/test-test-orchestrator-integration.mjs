@@ -12,8 +12,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
 const SETTINGS = path.join(ROOT, '.settings.json');
 
-const TMP_HOME = fs.mkdtempSync(path.join(ROOT, '.tmp-kian-m51-home-'));
-const WORK_DIR = fs.mkdtempSync(path.join(ROOT, '.tmp-kian-m51-work-'));
+const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'kian-m51-home-'));
+const WORK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kian-m51-work-'));
 process.env.HOME = TMP_HOME;
 process.env.K_STREAM = '0';
 process.env.K_JOURNAL = '1';
