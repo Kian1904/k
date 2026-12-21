@@ -17,9 +17,14 @@ import { DialogManager } from './DialogManager.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { createNormalizedStdin } from '../core/stdin-normalize.ts';
 import { PickerPanel } from './PickerPanel.tsx';
+import { CommandPalette } from './CommandPalette.tsx';
+import { COMMANDS } from '../command-registry.js';
 import type { ShellLine, ShellState, ShellApi, TraceStep, SidebarState } from './types.ts';
 
 export const DESKTOP_MIN_WIDTH = 100;
+
+// M108: command yang butuh argumen — palette nambahin spasi setelah nama.
+const PALETTE_ARG_COMMANDS = new Set(['/plan', '/squad']);
 
 const MAX_LINES = 200;
 const MAX_TRACE = 40;
@@ -47,6 +52,8 @@ export function Shell({
 }): React.ReactElement {
   const [state, setState] = useState<ShellState>(initialState);
   const [input, setInput] = useState('');
+  // M108: index terpilih di command palette (saat input mulai '/').
+  const [paletteIdx, setPaletteIdx] = useState(0);
   const { exit } = useApp();
   const nextId = useRef(1);
   const traceId = useRef(1);
@@ -104,6 +111,12 @@ export function Shell({
     };
     return () => { apiRef.current = null; };
   }, [apiRef]);
+
+  // M108: daftar command yang cocok dengan prefix input ('/').
+  const paletteItems = !state.busy && input.startsWith('/')
+    ? COMMANDS.filter((c) => c.name.toLowerCase().startsWith(input.trim().toLowerCase()))
+    : [];
+  const paletteIndex = Math.min(paletteIdx, Math.max(0, paletteItems.length - 1));
 
   useInput((ch, key) => {
     // MODE PICKER
@@ -169,6 +182,33 @@ export function Shell({
       return;
     }
 
+    // M108: COMMAND PALETTE — input mulai '/' → daftar command bisa dipilih
+    // dengan ↑↓ / Tab / Enter (ga perlu hafal & ngetik penuh).
+    if (paletteItems.length > 0) {
+      const idx = paletteIndex;
+      if (key.upArrow) { setPaletteIdx(Math.max(0, idx - 1)); return; }
+      if (key.downArrow) { setPaletteIdx(Math.min(paletteItems.length - 1, idx + 1)); return; }
+      if (key.escape) { setInput(''); setPaletteIdx(0); return; }
+      if (key.tab) {
+        const chosen = paletteItems[idx].name;
+        setInput(chosen + (PALETTE_ARG_COMMANDS.has(chosen) ? ' ' : ''));
+        setPaletteIdx(0);
+        return;
+      }
+      if (isEnterKey(key as { return?: boolean; name?: string })) {
+        const chosen = paletteItems[idx].name;
+        if (input.trim() === chosen) {
+          setInput('');
+          setPaletteIdx(0);
+          onSubmit(chosen);
+        } else {
+          setInput(chosen + (PALETTE_ARG_COMMANDS.has(chosen) ? ' ' : ''));
+          setPaletteIdx(0);
+        }
+        return;
+      }
+    }
+
     // M103: busy mengunci input — KECUALI ada pertanyaan approval/ask_user
     // yang nunggu jawaban (awaitingInput). Sebelumnya approval di tengah task
     // ga bisa dijawab sama sekali.
@@ -211,6 +251,7 @@ export function Shell({
   ) : (
     <>
       <MainContent lines={state.lines} streaming={state.streaming} traceSteps={state.traceSteps} />
+      <CommandPalette items={paletteItems} index={paletteIndex} />
       <InputPrompt
         input={input}
         busy={state.busy}
@@ -237,26 +278,28 @@ export function Shell({
 
       {isDesktop ? (
         <Box>
-          <Box flexDirection="column" flexGrow={1}>{mainContent}</Box>
+          <Box flexDirection="column" flexGrow={1} marginTop={1}>{mainContent}</Box>
           <Sidebar state={sidebarData} width={sidebarWidth} />
         </Box>
       ) : (
-        <Box flexDirection="column">{mainContent}</Box>
+        <Box flexDirection="column" marginTop={1}>{mainContent}</Box>
       )}
 
-      <Footer
-        model={state.model}
-        mode={state.mode}
-        cwd={state.cwd}
-        ctxPercent={state.ctxPercent}
-        ctxUsed={state.ctxUsed}
-        ctxLimit={state.ctxLimit}
-        evolveQueue={state.evolveQueue}
-        busy={state.busy}
-        status={state.status}
-        costUsd={state.costUsd}
-        toolTally={state.toolTally}
-      />
+      <Box marginTop={1}>
+        <Footer
+          model={state.model}
+          mode={state.mode}
+          cwd={state.cwd}
+          ctxPercent={state.ctxPercent}
+          ctxUsed={state.ctxUsed}
+          ctxLimit={state.ctxLimit}
+          evolveQueue={state.evolveQueue}
+          busy={state.busy}
+          status={state.status}
+          costUsd={state.costUsd}
+          toolTally={state.toolTally}
+        />
+      </Box>
     </Box>
   );
 }

@@ -1,0 +1,11 @@
+0 verbose cli /data/data/com.termux/files/usr/bin/node /data/data/com.termux/files/usr/bin/npm
+1 info using npm@12.2.3
+2 info using node@v26.15.0
+3 silly config load:file:/data/data/com.termux/files/usr/lib/node_modules/npm/npmrc
+4 silly config load:file:/data/data/com.termux/files/home/k/.tmp-kian-m51-work-KmdnkC/.npmrc
+5 silly config load:file:/data/data/com.termux/files/home/k/.tmp-kian-m51-home-pmpieq/.npmrc
+6 silly config load:file:/data/data/com.termux/files/usr/etc/npmrc
+7 verbose title npm test
+8 verbose argv "test" "--loglevel" "silent"
+9 verbose logfile logs-max:10 dir:/data/data/com.termux/files/home/k/.tmp-kian-m51-home-pmpieq/.npm/_logs/2026-12-21T06_43_59_531Z-
+10 verbose logfile /data/data/com.termux/files/home/k/.tmp-kian-m51-home-pmpieq/.npm/_logs/2026-12-21T06_43_59_531Z-debug-0.log

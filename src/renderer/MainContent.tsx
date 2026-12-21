@@ -29,7 +29,9 @@ export function MainContent({
   return (
     <Box flexDirection="column" paddingX={1} minHeight={6}>
       {visible.map((line) => (
-        <HistoryItemDisplay key={line.id} line={line} />
+        <Box key={line.id} marginBottom={line.kind === 'user' || line.kind === 'assistant' ? 1 : 0}>
+          <HistoryItemDisplay line={line} />
+        </Box>
       ))}
       {streaming && (
         <Text color="white">

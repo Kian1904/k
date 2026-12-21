@@ -23,6 +23,13 @@ export const COMMANDS = [
   { name: '/reset', desc: 'reset session' },
   { name: '/help', desc: 'tampilkan bantuan' },
   { name: '/exit', desc: 'keluar' },
+  // M108: command yang dipakai di repl tapi belum ada di registry (palette).
+  { name: '/memory', desc: 'memory graph: status | list | evolve | sync' },
+  { name: '/tools', desc: 'daftar tool agent (tool registry)' },
+  { name: '/plugin', desc: 'plugin tool: list | reload | enable | disable | mode' },
+  { name: '/task', desc: 'task journal: list | show <id>' },
+  { name: '/clear', desc: 'bersihkan percakapan (thread baru)' },
+  { name: '/setup', desc: 'lihat/ubah config sync memory' },
 ];
 
 export function getCommandList() {

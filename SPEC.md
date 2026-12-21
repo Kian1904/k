@@ -598,6 +598,17 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   target yang sama atau action yang sama. Kegagalan tanpa pemulihan tetap nolak.
 - Test: `tests/test-gate-recovery-m107.mjs` — **6 pass, 0 fail**.
 
+**M108 — TUI/UX: command palette + spacing:**
+- **Command palette**: saat input mulai `'/'`, muncul daftar command dari
+  `command-registry.js`. Navigasi ↑↓ pilih, Tab lengkapi, Enter jalan,
+  Escape batal. Command yang butuh argumen (`/plan`, `/squad`) otomatis
+  dikasih spasi setelah nama.
+- **Spacing**: `marginTop={1}` antara header/main/footer; blank line
+  antara user/assistant message di MainContent (ga nempel).
+- `command-registry.js`: tambah 6 command yang dipakai repl (`/memory`,
+  `/tools`, `/plugin`, `/task`, `/clear`, `/setup`) — sekarang 27 command.
+- Test: `tests/test-tui-ux-m108.mjs` — **18 pass, 0 fail**.
+
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
 - Selamatkan arsitektur `renderer/Shell.tsx` (dumb shell + ShellApi

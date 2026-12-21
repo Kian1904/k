@@ -1,0 +1,1 @@
+{"name":"m51-test","scripts":{"test":"echo \"FAIL test-auth.mjs  1 pass, 2 fail\" && exit 1"}}
