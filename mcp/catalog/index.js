@@ -21,6 +21,9 @@ import exa from './exa.js';
 import edgeonePages from './edgeone-pages.js';
 import neon from './neon.js';
 import astroDocs from './astro-docs.js';
+import vercel from './vercel.js';
+import trends from './trends.js';
+import firecrawl from './firecrawl.js';
 
 /** @type {Array} */
 export const CATALOG = [
@@ -36,6 +39,9 @@ export const CATALOG = [
   edgeonePages, // M110 — EdgeOne Pages deploy (no auth)
   neon,     // M110 — Neon Postgres (butuh API key)
   astroDocs, // M110 — Astro Docs (no auth)
+  vercel,   // M110 — Vercel deploy & logs (OAuth device flow)
+  trends,   // M110 — Trends MCP market research (Bearer API key)
+  firecrawl, // M110 — Firecrawl scrape/crawl/search (keyless + API key)
 ];
 
 /**

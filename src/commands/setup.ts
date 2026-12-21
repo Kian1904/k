@@ -37,6 +37,7 @@ export async function handleSetup(arg?: string): Promise<void> {
     print('info', '  /setup sync interval <menit>   (auto-sync push+pull berkala; 0 = mati)');
     print('info', '  /setup wizard   (onboarding interaktif lagi)');
     print('info', '  /setup github   login device flow + config git credential');
+    print('info', '  /setup vercel   login Vercel via device flow (deploy, logs)');
     print('info', '  /memory push | pull | syncall');
     return;
   }
@@ -92,8 +93,35 @@ export async function handleSetup(arg?: string): Promise<void> {
     return;
   }
 
+  if (sub === 'vercel') {
+    // /setup vercel — login Vercel via device flow, simpan token
+    const { execFileSync } = await import('node:child_process');
+    const hasVercel = (() => {
+      try {
+        const out = execFileSync('npx', ['vercel', '--version'], { encoding: 'utf8', timeout: 15000, stdio: 'pipe' });
+        return out.includes('Vercel CLI');
+      } catch { return false; }
+    })();
+
+    if (!hasVercel) {
+      print('warn', 'Vercel CLI belum terinstall. Install dulu: npm i -g vercel');
+      print('info', 'Terus: npx vercel login --mcp');
+      return;
+    }
+
+    print('info', 'Login Vercel via device flow:');
+    print('info', '  1. Kode device akan muncul');
+    print('info', '  2. Buka https://vercel.com/login/cli');
+    print('info', '  3. Masukin kode, login browser, selesai');
+    print('warn', 'Stdin mungkin ga bisa interaktif. Buka terminal baru:');
+    print('info', '  $ npx vercel login --mcp');
+    print('info', '');
+    print('info', 'Selesai, Vercel MCP siap dipake via /connect catalog add vercel');
+    return;
+  }
+
   if (sub !== 'sync') {
-    print('warn', `Subcommand ga dikenal: "${sub}". Pakai: /setup sync … | /setup github | /setup wizard`);
+    print('warn', `Subcommand ga dikenal: "${sub}". Pakai: /setup sync … | /setup github | /setup vercel | /setup wizard`);
     return;
   }
 
