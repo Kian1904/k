@@ -4,6 +4,23 @@
 # Test dijalankan lewat `node --import tsx` karena ada test yang meng-import .tsx.
 cd "$(dirname "$0")" || exit 1
 
+# M101: test bisa nulis .settings.json mock; kalau suite di-kill di tengah
+# (timeout/Ctrl+C), mock-nya nyangkut → provider asli user ilang. Backup +
+# restore selalu lewat trap.
+SETTINGS_FILE="$(pwd)/.settings.json"
+SETTINGS_BAK=""
+if [ -f "$SETTINGS_FILE" ]; then
+  SETTINGS_BAK="$(mktemp)"
+  cp "$SETTINGS_FILE" "$SETTINGS_BAK"
+fi
+restore_settings() {
+  if [ -n "$SETTINGS_BAK" ] && [ -f "$SETTINGS_BAK" ]; then
+    cp "$SETTINGS_BAK" "$SETTINGS_FILE"
+    rm -f "$SETTINGS_BAK"
+  fi
+}
+trap restore_settings EXIT INT TERM
+
 total_pass=0
 total_fail=0
 files=0

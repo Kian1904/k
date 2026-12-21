@@ -156,6 +156,8 @@ export async function runTask(
   let blockedCount = 0;
   // M50: hitung kegagalan berturut-turut untuk kebijakan recovery.
   let consecutiveFailures = 0;
+  // M101: hitung ACTION: chat beruntun tanpa aksi teknis — guard anti-loop.
+  let chatOnlySteps = 0;
 
   dbg('=== Task Start ===');
   dbg('Instruction:', instruction);
@@ -363,6 +365,13 @@ export async function runTask(
       if (threadId) {
         logStep({ threadId, role: 'assistant', content: step.reply, actionType: 'chat', reasoning: step.reasoning });
       }
+      // M101: guard anti-loop. Task yang dijawab ACTION: chat beruntun tanpa
+      // satu pun aksi teknis (mis. "apa kabar?" salah rute ke task) bakal
+      // chat → done ditolak kontrak → chat → ... sampai maxLoops. Ini obrolan:
+      // berhenti dan balikin reply-nya.
+      chatOnlySteps++;
+      const hasTechnical = history.some((h: any) => h && h.action && !['chat', 'user_condition', 'note'].includes(h.action));
+      if (chatOnlySteps >= 2 && !hasTechnical) return step.reply as string;
       continue;
     }
 

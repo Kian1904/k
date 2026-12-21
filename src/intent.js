@@ -35,7 +35,10 @@ const REALTIME_MARKERS = [
   /\b(terbaru|terkini|saat ini|hari ini)\b/i,
   /\b(rilis|release|versi terbaru|update terbaru)\b/i,
   /\b(harga|kurs|nilai tukar)\b/i,
-  /\b(berita|news|kabar)\b/i,
+  // M101: "kabar" sendirian bikin "apa kabar?" (sapaan) dicap task. Sekarang
+  // cuma realtime kalau ada kata penunjuk berita ("kabar terbaru", "kabar hari ini").
+  /\b(berita|news)\b/i,
+  /\bkabar\s+(terbaru|terkini|hari ini|dunia|politik|ekonomi|olahraga|teknologi|indonesia)\b/i,
   /\b(siapa yang menjabat|presiden|menteri|ceo)\b/i,
   /\b(latest|current|now|today)\b/i,
 ];
@@ -99,6 +102,13 @@ const CONCEPT_QUESTIONS = [
 export function classifyIntentHeuristic(input) {
   const text = String(input || '').trim();
   if (!text) return { intent: 'casual', confident: true, reason: 'input kosong' };
+
+  // M101: sapaan "apa kabar / gimana kabar" jangan sampai dicap task gara-gara
+  // kata "kabar". Dicek paling awal — kalimat pendek saja (bukan "apa kabar
+  // dunia hari ini" yang beneran minta berita).
+  if (/^\s*(apa kabar|gimana kabar|bagaimana kabar)\b/i.test(text) && text.length <= 30) {
+    return { intent: 'casual', confident: true, reason: 'sapaan kabar' };
+  }
 
   const hasRealtime = anyMatch(REALTIME_MARKERS, text);
   const hasTaskVerb = anyMatch(TASK_VERBS, text);

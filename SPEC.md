@@ -509,6 +509,21 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
 - **Verifikasi akhir**: suite **2223 pass / 0 fail / 145 file**,
   `tsc --noEmit` → 0 error. Tag `v0.4.0`.
 
+**M101 — fix loop "apa kabar?" + guard suite `.settings.json`:**
+- **Bug intent** (`src/intent.js`): `REALTIME_MARKERS` punya `/\b(berita|news|kabar)\b/i`
+  → "apa kabar?" kena kata "kabar" → heuristik `task` (confident) padahal
+  `CASUAL_PATTERNS` punya pola "apa kabar" yang dicek belakangan. Fix: "kabar"
+  sendirian tidak lagi realtime (harus "kabar terbaru/hari ini/…") + cek
+  sapaan `apa kabar|gimana kabar|bagaimana kabar` paling awal (≤30 char).
+- **Guard anti-loop** (`src/run-task.ts`): task yang dijawab `ACTION: chat`
+  beruntun tanpa satu pun aksi teknis → berhenti di chat ke-2 dan balikin
+  reply-nya, bukan `chat → done ditolak kontrak → chat → …` sampai maxLoops 25.
+- **run-suite.sh**: backup + trap restore `.settings.json` — test yang nulis
+  mock provider dan suite yang di-kill di tengah bikin `.settings.json` user
+  nyangkut mock (provider asli ilang).
+- Test: `tests/test-intent-chatloop-m101.mjs` — **13 pass, 0 fail**. Suite
+  **2236 pass / 0 fail / 146 file**; `tsc --noEmit` → 0 error.
+
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
 - Selamatkan arsitektur `renderer/Shell.tsx` (dumb shell + ShellApi
