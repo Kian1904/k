@@ -15,6 +15,13 @@ let ghOk = false;
 try {
   ghOk = execFileSync('gh', ['--version'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).includes('gh');
 } catch { ghOk = false; }
+let ghLoggedIn = false;
+if (ghOk) {
+  try {
+    execFileSync('gh', ['auth', 'status'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] });
+    ghLoggedIn = true;
+  } catch { ghLoggedIn = false; }
+}
 
 // ── 1. evidence gate: gh dihitung bukti ───────────────────────────────────
 {
@@ -59,7 +66,7 @@ try {
 
 // ── 4. gh repo_list: urut push terbaru + ada tanggal ──────────────────────
 {
-  if (ghOk) {
+  if (ghOk && ghLoggedIn) {
     const gh = await import('../src/core/gh.ts');
     const rl = gh.ghRepoList(5);
     check('repo_list ok', rl.ok === true, rl.error || '');

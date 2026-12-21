@@ -3055,3 +3055,25 @@ auto-resume nanya task yang sama tiap startup.
 
 **Verifikasi:** test pulseline/renderer/shell/context-window/tui-ux/flicker/auto-resume
 semua hijau; suite 2507 pass, 0 fail | 161 file; tsc 0.
+
+### M110 — Bug dari tes live di box kian-build (21 Des)
+
+**Temuan (test semua command + 22 action lewat mock provider di box, bukan Termux):**
+
+1. **read/list_dir/glob/grep/todo/ask_user/remember/make_tool/mcp_call tidak set
+   `verified: true` di history** → completion gate + review nolak `done`
+   ("evidence contract belum lengkap") → task read-only loop sampai guard stuck.
+   Fix: `action-results.ts` (buildReadHistory, buildListHistory, buildRememberHistory,
+   buildMcpHistory) + pushHistory glob/grep/todo/ask_user/make_tool di `run-task.ts`.
+2. **`/update` hardcode `~/k`** → gagal di clone lain (box: `/data/work/k`).
+   Fix: repo root dari `import.meta.url` (`src/..`), `execFileSync('git', ['pull', ...], {cwd})`.
+3. **`/setup github` spawn `gh auth login --web` walau stdin bukan TTY** → REPL macet
+   nunggu device flow 120 dtk. Fix: hanya spawn kalau `process.stdin.isTTY`.
+4. **test-gh-answer-gate** gagal di mesin yang gh-nya terinstall tapi belum login.
+   Fix: cek `gh auth status` dulu, skip cek repo_list kalau belum login.
+5. `node index.js` langsung gagal (import `workspace.js` padahal `.ts`) — entry resmi
+   `bin/kian` / `npm start` (`node --import tsx index.js`), bukan bug baru.
+
+**Verifikasi box:** suite 2502 pass, 1 fail (test #4, sudah difix); command /help.. /exit
+semua jalan kecuali di atas; action write/append/edit/bash/python/node/mcp_call jalan;
+gh butuh login (env), web_search butuh key (env), delegate butuh CLI agent (env).

@@ -79,13 +79,19 @@ export async function handleSetup(arg?: string): Promise<void> {
         print('info', '  3. Masukin kode, login GitHub, selesai');
         print('warn', 'Stdin mungkin ga bisa interaktif di sini. Buka terminal baru:');
         print('info', '  $ gh auth login --web');
-        try {
-          execFileSync('gh', ['auth', 'login', '--web'], { stdio: 'inherit', timeout: 120_000 });
-          print('model', 'GitHub login berhasil!');
-        } catch (err) {
-          print('warn', `Ga bisa jalanin gh auth di sini (${(err as Error).message}).`);
-          print('info', 'Buka terminal manual dan jalan: gh auth login --web');
-          print('info', 'Terus: git config --global credential.helper store');
+        // M110 fix: jangan spawn gh auth login kalau bukan TTY — dia nunggu
+        // device flow sampai 120 dtk dan bikin REPL macet.
+        if (!process.stdin.isTTY) {
+          print('info', 'Mode non-interaktif — login harus dijalankan manual di terminal.');
+        } else {
+          try {
+            execFileSync('gh', ['auth', 'login', '--web'], { stdio: 'inherit', timeout: 120_000 });
+            print('model', 'GitHub login berhasil!');
+          } catch (err) {
+            print('warn', `Ga bisa jalanin gh auth di sini (${(err as Error).message}).`);
+            print('info', 'Buka terminal manual dan jalan: gh auth login --web');
+            print('info', 'Terus: git config --global credential.helper store');
+          }
         }
       }
     } else {

@@ -360,16 +360,20 @@ async function startREPL() {
       continue;
     }
 
-    // /update — M109c: git pull update KIAN dari repo (jalan di TUI & TTY)
+    // /update — M109c: git pull update k dari repo (jalan di TUI & TTY).
+    // M110 fix: repo root diambil dari lokasi file ini, bukan hardcode ~/k
+    // (di box lain / clone lain, ~/k gak ada → gagal).
     if (instruction.toLowerCase().startsWith('/update')) {
       print('info', 'Mencari update dari repo...');
-      const { execSync } = await import('node:child_process');
+      const { execFileSync } = await import('node:child_process');
+      const { fileURLToPath } = await import('node:url');
+      const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
       try {
-        const out = execSync('cd ~/k && git pull origin master 2>&1', { encoding: 'utf8', timeout: 30000 });
-        print('update', out.trim().split('\n').pop() || 'sudah terbaru.');
+        const out = execFileSync('git', ['pull', 'origin', 'master'], { cwd: repoRoot, encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] });
+        print('update', String(out).trim().split('\n').pop() || 'sudah terbaru.');
         print('info', 'Restart k untuk menerapkan update.');
       } catch (err) {
-        print('error', `Gagal update: ${err.message}`);
+        print('error', `Gagal update: ${String(err.stderr || err.message || err).trim().split('\n').slice(-1)[0]}`);
       }
       continue;
     }

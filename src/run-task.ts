@@ -473,7 +473,7 @@ export async function runTask(
       const body = g.matches.length ? g.matches.join('\n') : '(tidak ada file yang cocok)';
       print('glob', `${g.total} file${g.truncated ? ` (ditampilkan ${g.matches.length})` : ''}`);
       printBlock(body);
-      pushHistory({ action: 'glob', pattern: step.pattern, matches: g.matches, total: g.total, truncated: g.truncated, approved: true });
+      pushHistory({ action: 'glob', pattern: step.pattern, matches: g.matches, total: g.total, truncated: g.truncated, approved: true, verified: true });
       if (threadId) {
         logStep({ threadId, role: 'assistant', content: `Glob ${step.pattern}: ${body}`, actionType: 'glob', reasoning: step.reasoning });
       }
@@ -493,7 +493,7 @@ export async function runTask(
       const body = gr.matches.length ? gr.matches.map((m) => `${m.file}:${m.line}: ${m.text}`).join('\n') : '(tidak ada yang cocok)';
       print('grep', `${gr.total} match${gr.truncated ? ` (ditampilkan ${gr.matches.length})` : ''}`);
       printBlock(body);
-      pushHistory({ action: 'grep', pattern: step.pattern, matches: gr.matches, total: gr.total, truncated: gr.truncated, approved: true });
+      pushHistory({ action: 'grep', pattern: step.pattern, matches: gr.matches, total: gr.total, truncated: gr.truncated, approved: true, verified: true });
       if (threadId) {
         logStep({ threadId, role: 'assistant', content: `Grep ${step.pattern}:\n${body}`, actionType: 'grep', reasoning: step.reasoning });
       }
@@ -507,7 +507,7 @@ export async function runTask(
       const text = formatTodoList(todoItems);
       print('todo', todoSummary(todoItems));
       printBlock(text);
-      pushHistory({ action: 'todo', items: todoItems, approved: true });
+      pushHistory({ action: 'todo', items: todoItems, approved: true, verified: true });
       if (threadId) {
         logStep({ threadId, role: 'assistant', content: `TODO plan:\n${text}`, actionType: 'todo', reasoning: step.reasoning });
       }
@@ -530,7 +530,7 @@ export async function runTask(
         answer = '(user tidak menjawab — lanjut dengan asumsi paling masuk akal, sebutkan asumsimu di SUMMARY)';
       }
       print('answer', answer);
-      pushHistory({ action: 'ask_user', question, options: step.options || [], answer, approved: true });
+      pushHistory({ action: 'ask_user', question, options: step.options || [], answer, approved: true, verified: true });
       if (threadId) {
         logStep({ threadId, role: 'assistant', content: `Ask user: ${question}\nAnswer: ${answer}`, actionType: 'ask_user', reasoning: step.reasoning });
       }
@@ -577,7 +577,7 @@ export async function runTask(
         } catch { /* reload best-effort */ }
       }
 
-      pushHistory({ action: 'make_tool', target: name, summary: `${made} artifact dibuat`, approved: true });
+      pushHistory({ action: 'make_tool', target: name, summary: `${made} artifact dibuat`, approved: true, verified: made > 0 });
       print('make_tool', `tool "${name}" dibuat (${made} artifact)`);
       if (threadId) {
         logStep({ threadId, role: 'assistant', content: `make_tool: ${name} (${made} artifact)`, actionType: 'make_tool', reasoning: step.reasoning });
