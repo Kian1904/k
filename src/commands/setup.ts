@@ -14,6 +14,7 @@ import {
   SYNC_DEFAULTS,
 } from '../core/memory-sync-config.ts';
 import { runOnboarding } from '../core/onboarding.ts';
+import { isGitRepo, getRepoInfo } from '../core/git-context.ts';
 
 export async function handleSetup(arg?: string): Promise<void> {
   const parts = (arg ?? '').split(/\s+/).filter(Boolean);
@@ -35,6 +36,7 @@ export async function handleSetup(arg?: string): Promise<void> {
     print('info', '  /setup sync auto on|off');
     print('info', '  /setup sync interval <menit>   (auto-sync push+pull berkala; 0 = mati)');
     print('info', '  /setup wizard   (onboarding interaktif lagi)');
+    print('info', '  /setup github   login device flow + config git credential');
     print('info', '  /memory push | pull | syncall');
     return;
   }
@@ -47,8 +49,51 @@ export async function handleSetup(arg?: string): Promise<void> {
     return;
   }
 
+  if (sub === 'github') {
+    // /setup github — login device flow + credential helper
+    const { execFileSync } = await import('node:child_process');
+    const root = getRepoInfo()?.remote ? process.cwd() : undefined;
+    const hasGh = (() => {
+      try {
+        return execFileSync('gh', ['--version'], { encoding: 'utf8', timeout: 3000, stdio: 'ignore' }).includes('gh');
+      } catch { return false; }
+    })();
+
+    if (hasGh) {
+      print('info', 'Jalankan `gh auth login --web` di terminal lo:');
+      print('info', '  1. Kode device akan muncul di sini');
+      print('info', '  2. Buka https://github.com/login/device');
+      print('info', '  3. Masukin kode, login GitHub, selesai');
+      print('warn', 'Stdin mungkin ga bisa interaktif di sini. Buka terminal baru:');
+      print('info', '  $ gh auth login --web');
+      try {
+        execFileSync('gh', ['auth', 'login', '--web'], { stdio: 'inherit', timeout: 120_000 });
+        print('model', 'GitHub login berhasil!');
+      } catch (err) {
+        print('warn', `Ga bisa jalanin gh auth di sini (${(err as Error).message}).`);
+        print('info', 'Buka terminal manual dan jalan: gh auth login --web');
+        print('info', 'Terus: git config --global credential.helper store');
+      }
+    } else {
+      print('info', 'gh (GitHub CLI) gak terinstall. Alternatif:');
+      print('info', '  1. Install gh: pkg install gh (Termux) / brew install gh (macOS)');
+      print('info', '  2. Atau PAT manual:');
+      print('info', '     git config --global credential.helper store');
+      print('info', '     git push origin <branch>   (masukin username + PAT sekali)');
+    }
+
+    // Git credential helper
+    try {
+      execFileSync('git', ['config', '--global', 'credential.helper', 'store'], { timeout: 5000, stdio: 'ignore' });
+      print('info', 'Git credential helper diset ke "store".');
+    } catch { /* mungkin udah ada */ }
+
+    print('info', 'Tes: git push origin HEAD');
+    return;
+  }
+
   if (sub !== 'sync') {
-    print('warn', `Subcommand ga dikenal: "${sub}". Pakai: /setup sync … | /setup wizard`);
+    print('warn', `Subcommand ga dikenal: "${sub}". Pakai: /setup sync … | /setup github | /setup wizard`);
     return;
   }
 

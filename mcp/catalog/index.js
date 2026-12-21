@@ -19,7 +19,6 @@ import msLearn from './ms-learn.js';
 import huggingface from './huggingface.js';
 import exa from './exa.js';
 import edgeonePages from './edgeone-pages.js';
-import github from './github.js';
 import neon from './neon.js';
 import astroDocs from './astro-docs.js';
 
@@ -35,7 +34,6 @@ export const CATALOG = [
   huggingface, // M110 — Hugging Face Hub (no auth optional key)
   exa,      // M110 — Exa search (key opsional)
   edgeonePages, // M110 — EdgeOne Pages deploy (no auth)
-  github,   // M110 — GitHub API (butuh PAT)
   neon,     // M110 — Neon Postgres (butuh API key)
   astroDocs, // M110 — Astro Docs (no auth)
 ];
