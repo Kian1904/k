@@ -531,7 +531,7 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   lagi setelah `ensureEnvProviders()` (3 jalur) — provider yang ditambah dari .env
   sebelumnya cuma dapat env `*_MODEL`, jadi `models.kenari` di `config.local.yaml` diabaikan.
 - **Routing** (`config.local.yaml`): `primary: kenari`, cascade `kenari → groq → openrouter`
-  (nvidia dibuang dari cascade), `models.kenari: deepseek-v4-1-flash-1214-fast`.
+  (nvidia dibuang dari cascade), `models.kenari: laguna-xs-2-1:free` (free — `billing: free`, cost 0).
 - **Probe 68 model chat kenari** (nemotron/nvidia di-skip): 65 OK, 3 gagal
   (`gemini-4-carbon` 503 upstream, `glm-4-7-flash:free` timeout 45s, `mistral-5-nano` 400).
   Format ACTION valid pakai system prompt KIAN asli: deepseek-v4-1-flash-1214-fast 1.5s,
