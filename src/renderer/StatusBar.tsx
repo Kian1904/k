@@ -10,6 +10,7 @@ import { Box, Text } from 'ink';
 
 export interface StatusBarState {
   model: string;
+  cwd?: string;
   ctxPercent?: number;     // 0–100
   ctxUsed?: number;        // token terpakai di context (live)
   ctxLimit?: number;       // context window model (token)
@@ -60,6 +61,7 @@ export function StatusBar({ state }: { state: StatusBarState }): React.ReactElem
         <Text color="gray"> [</Text>
         <Text color="green">{state.model}</Text>
         <Text color="gray">] </Text>
+        {state.cwd && <Text color="gray">{state.cwd} · </Text>}
         <Text color={ctxColor}>
           {ctxBar(ctx)} {ctx}%
         </Text>

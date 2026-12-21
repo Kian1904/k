@@ -29,10 +29,13 @@ export function Footer({
   costUsd?: number;
   toolTally?: Record<string, number>;
 }): React.ReactElement {
+  // M110: dedupe — StatusBar udah nampilin model/ctx/mode; PulseLine cuma
+  // dirender saat busy (spinner+status) atau kalau StatusBar gak ada.
+  const hasStatusBar = ctxPercent !== undefined || toolTally !== undefined || (evolveQueue !== undefined && evolveQueue > 0);
   return (
     <>
-      {ctxPercent !== undefined || toolTally !== undefined || (evolveQueue !== undefined && evolveQueue > 0) ? (
-        <StatusBar state={{ model, ctxPercent, ctxUsed, ctxLimit, mode, evolveQueue, costUsd, toolTally }} />
+      {hasStatusBar ? (
+        <StatusBar state={{ model, cwd, ctxPercent, ctxUsed, ctxLimit, mode, evolveQueue, costUsd, toolTally }} />
       ) : (
         <Box paddingX={1}>
           <Text color="gray" wrap="truncate-end">
@@ -42,17 +45,19 @@ export function Footer({
           </Text>
         </Box>
       )}
-      <Box paddingX={1}>
-        <PulseLine
-          model={model}
-          cwd={cwd}
-          mode={mode}
-          ctxPercent={ctxPercent}
-          evolveQueue={evolveQueue}
-          busy={busy}
-          busyStatus={status}
-        />
-      </Box>
+      {(busy || !hasStatusBar) && (
+        <Box paddingX={1}>
+          <PulseLine
+            model={model}
+            cwd={cwd}
+            mode={mode}
+            ctxPercent={ctxPercent}
+            evolveQueue={evolveQueue}
+            busy={busy}
+            busyStatus={status}
+          />
+        </Box>
+      )}
     </>
   );
 }

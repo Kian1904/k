@@ -171,7 +171,7 @@ export function printAssistantMessage(text) {
   const lines = wrap(String(text), width - 15);
   console.log('');
   console.log('\u256D' + '\u2500'.repeat(width - 2) + '\u256E');
-  console.log('\u2502 KIANNNNN: ' + lines[0].padEnd(width - 13) + ' \u2502');
+  console.log('\u2502 KIAN: ' + lines[0].padEnd(width - 13) + ' \u2502');
   for (let i = 1; i < lines.length; i++) {
     console.log('\u2502          ' + lines[i].padEnd(width - 13) + ' \u2502');
   }
@@ -234,12 +234,9 @@ export function banner(version, model, agentCount, toolCount) {
   var width = w();
   var inner = width - 4;
   var lines = [
-    chalk.bold.cyan('  KIANNNNN v' + version),
-    chalk.dim('  Multi-Agent CLI Orchestrator'),
+    chalk.bold.cyan('  KIAN v' + version) + chalk.dim('  ·  ' + agentCount + ' agents  ·  ' + toolCount + ' MCP tool' + (toolCount !== 1 ? 's' : '')),
     '',
-    '  ' + chalk.bold('Model:') + '   ' + chalk.green(model),
-    '  ' + chalk.bold('Agents:') + '  ' + agentCount + ' registered',
-    '  ' + chalk.bold('MCP:') + '     ' + toolCount + ' tool' + (toolCount !== 1 ? 's' : '') + ' available',
+    '  ' + chalk.green(model),
   ];
   console.log('');
   console.log(chalk.cyan('  \u256D' + '\u2500'.repeat(inner) + '\u256E'));

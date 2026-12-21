@@ -224,7 +224,7 @@ async function startREPL() {
   if (availableTools.length > 0) {
     print('mcp_init', `${availableTools.length} tool: ${availableTools.map(t => t.name).join(', ')}`);
   }
-  if (agentMd) print('agent_md', 'Project instructions loaded.');
+  if (agentMd) dbg('Project instructions loaded.');
 
   try {
     const { distillIfNeeded } = await import('./distill.js');
@@ -233,16 +233,12 @@ async function startREPL() {
     print('distill', `Dilewati: ${err.message}`);
   }
 
-  print('info', 'Ketik instruksi. TAB untuk autocomplete /command.');
-  blank();
-
   const { createThread, logStep, getConversation, getRecentConversation } = await import('./db.ts');
   let threadId = createThread();
-  print('info', `Thread #${threadId} dibuat untuk sesi ini.`);
   if (shell) shell.api.setState({ thread: threadId });
   updateCtxIndicator(threadId);
 
-  printSystemMessage(`KIANNNNN aktif. Mode percakapan dimulai.\nKetik pesan kamu atau gunakan /command.\nGunakan /help untuk daftar perintah.`);
+  printSystemMessage(`KIAN aktif — /help buat daftar command.`);
 
   // M110: auto-resume — deteksi journal non-terminal, tanya user.
   // Hanya di sesi TTY interaktif (test/pipe gak boleh nyangkut nunggu input),
@@ -288,6 +284,13 @@ async function startREPL() {
             updateCtxIndicator(threadId);
             break; // resume satu task, jangan tanya yang lain
           }
+          // M110: jawab 'n' → tandai task cancelled biar gak ditanya tiap startup.
+          try {
+            const { appendEntry } = await import('./task-journal.ts');
+            const entries = readJournal(p.file);
+            const lastSeq = Number(entries[entries.length - 1]?.seq) || 0;
+            appendEntry({ path: p.file, lastSeq }, { type: 'status', status: 'cancelled', reason: 'dismissed by user' });
+          } catch { /* best-effort */ }
         }
       }
     }
@@ -658,7 +661,7 @@ async function startREPL() {
       print('info', 'Daftar perintah yang tersedia:');
       const commands = [
         { cmd: '/help', desc: 'Tampilkan bantuan ini' },
-        { cmd: '/exit', desc: 'Keluar dari KIANNNNN' },
+        { cmd: '/exit', desc: 'Keluar dari KIAN' },
         { cmd: '/model', desc: 'Lihat atau ganti model AI' },
         { cmd: '/memory', desc: 'Memory graph: status | list <q> | show <id> | evolve | sync' },
         { cmd: '/tools', desc: 'Daftar action agent (tool registry)' },
@@ -895,7 +898,7 @@ async function startREPL() {
       const newThreadId = createThread();
       print('info', `Thread #${newThreadId} dibuat untuk sesi ini.`);
       threadId = newThreadId;
-      printSystemMessage(`KIANNNNN aktif. Mode percakapan dimulai.\nKetik pesan kamu atau gunakan /command.\nGunakan /help untuk daftar perintah.`);
+      printSystemMessage(`KIAN aktif — /help buat daftar command.`);
       continue;
     }
 
@@ -998,7 +1001,7 @@ async function startREPL() {
         shell.api.endStream();
       } else {
         process.stdout.write(`> ${instruction}\n`);
-        process.stdout.write(`KIANNNNN: ${response}\n`);
+        process.stdout.write(`KIAN: ${response}\n`);
       }
       updateCtxIndicator(threadId);
     }
@@ -1013,7 +1016,7 @@ async function startREPL() {
         shell.api.endStream();
       } else {
         process.stdout.write(`> ${instruction}\n`);
-        process.stdout.write(`KIANNNNN: ${response}\n`);
+        process.stdout.write(`KIAN: ${response}\n`);
       }
       const cont = await ask('  Mau lanjut eksekusi task? (y/n): ');
       if (cont.trim().toLowerCase() === 'y') {

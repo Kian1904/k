@@ -3036,3 +3036,22 @@ numpuk di repo tiap suite jalan.
 
 **Verifikasi:** repro mock (gh repo_list → done) selesai 2 panggilan, summary diterima.
 `tests/test-gh-answer-gate-m110.mjs` 16 pass.
+
+### M110 — Startup lebih bersih + nama KIAN + footer dedupe
+
+**Dari screenshot:** tengah layar kebanyakan teks (INFO/SYSTEM berlapis), banner masih
+"KIANNNNN", footer dobel (StatusBar + PulseLine dua-duanya nampilin model/mode/ctx),
+auto-resume nanya task yang sama tiap startup.
+
+**Fix:**
+- Nama user-visible: `KIANNNNN` → `KIAN` (banner, printAssistantMessage, system message,
+  /help, stdout, SquadView).
+- Banner: 3 baris (`KIAN v0.4.0 · N agents · M MCP tools` / model), subtitle dihapus.
+- Startup: hapus baris "Ketik instruksi…", "Thread #… dibuat…", "Project instructions
+  loaded." (debug-only); system message jadi 1 baris: `KIAN aktif — /help buat daftar command.`
+- Footer: StatusBar nampilin model+cwd+ctx+mode; PulseLine cuma saat busy (atau kalau
+  StatusBar gak ada) → gak dobel.
+- Auto-resume: jawab 'n' → journal ditandai `cancelled` (dismissed by user), gak ditanya lagi.
+
+**Verifikasi:** test pulseline/renderer/shell/context-window/tui-ux/flicker/auto-resume
+semua hijau; suite 2507 pass, 0 fail | 161 file; tsc 0.
