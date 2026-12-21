@@ -9,39 +9,23 @@
  *
  * @type {{ id: string, name: string, url: string|null, description: string, envUrlVar: string, envKeyVar?: string, requiresKey?: boolean }[]}
  */
-import ktools from './ktools.js';
 import instabox from './instabox.js';
 import context7 from './context7.js';
 import deepwiki from './deepwiki.js';
-import gitmcp from './gitmcp.js';
-import cloudflareDocs from './cloudflare-docs.js';
-import msLearn from './ms-learn.js';
-import huggingface from './huggingface.js';
 import exa from './exa.js';
-import edgeonePages from './edgeone-pages.js';
-import neon from './neon.js';
-import astroDocs from './astro-docs.js';
 import vercel from './vercel.js';
 import trends from './trends.js';
 import firecrawl from './firecrawl.js';
 
 /** @type {Array} */
 export const CATALOG = [
-  ktools,
-  instabox, // M89 — Instabox MCP (Streamable HTTP; key dari env MCP_INSTABOX_API_KEY)
-  context7, // M110 — Context7 docs library (no auth)
-  deepwiki, // M110 — DeepWiki repo Q&A (no auth)
-  gitmcp,   // M110 — GitMCP instant repo docs (no auth)
-  cloudflareDocs, // M110 — Cloudflare Docs (no auth)
-  msLearn,  // M110 — Microsoft Learn (no auth)
-  huggingface, // M110 — Hugging Face Hub (no auth optional key)
-  exa,      // M110 — Exa search (key opsional)
-  edgeonePages, // M110 — EdgeOne Pages deploy (no auth)
-  neon,     // M110 — Neon Postgres (butuh API key)
-  astroDocs, // M110 — Astro Docs (no auth)
-  vercel,   // M110 — Vercel deploy & logs (OAuth device flow)
-  trends,   // M110 — Trends MCP market research (Bearer API key)
-  firecrawl, // M110 — Firecrawl scrape/crawl/search (keyless + API key)
+  context7,  // Docs library (no auth)
+  deepwiki,  // Repo Q&A (no auth)
+  exa,       // Web search (no auth opsional key)
+  firecrawl, // Scrape/crawl/search (keyless + API key)
+  instabox,  // Sandbox machines (butuh MCP_INSTABOX_API_KEY)
+  trends,    // Market research (Bearer TRENDS_API_KEY)
+  vercel,    // Deploy & logs (OAuth device flow)
 ];
 
 /**

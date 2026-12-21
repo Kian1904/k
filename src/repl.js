@@ -404,13 +404,13 @@ async function startREPL() {
     }
     */
 
-    // /connect [add <url> | toggle <name>]
+    // /mcp [list | add | toggle | catalog | key]
     if (instruction.toLowerCase().startsWith('/task')) {
       const arg = instruction.slice(5).trim();
       await handleTask(arg);
       continue;
     }
-    if (instruction.toLowerCase().startsWith('/connect')) {
+    if (instruction.toLowerCase().startsWith('/mcp') || instruction.toLowerCase().startsWith('/connect')) {
       const arg = instruction.split(' ').slice(1).join(' ').trim();
       const changed = await handleConnect(arg);
       if (changed) {

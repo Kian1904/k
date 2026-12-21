@@ -2,7 +2,7 @@
 //
 // Entry instabox: url publik https://api.instabox.sh/mcp, WAJIB API key dari
 // env MCP_INSTABOX_API_KEY (requiresKey) — tanpa key entry tidak ditawarkan.
-// Plus E2E /connect catalog add instabox → connections.json berisi apiKey.
+// Plus E2E /mcp add catalog instabox → connections.json berisi apiKey.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,25 +22,21 @@ check('findInCatalog("instabox") → objek', findInCatalog('instabox')?.id === '
 
 // ── 2. Tanpa key → tidak ditawarkan ───────────────────────────────────────
 const empty = resolveCatalog({});
-check('env kosong → entry tanpa key + url fix muncul (no-auth)', empty.length >= 7, `${empty.length} entry`);
-const noKey = resolveCatalog({ MCP_SERVER_URL: 'https://contoh.test/mcp' });
-check('ktools + no-auth entries muncul', noKey.length >= 8 && noKey.some(c => c.id === 'ktools'));
+check('env kosong → no-auth url fix muncul, instabox tidak', empty.length >= 5 && !empty.some(c => c.id === 'instabox'), `${empty.length} entry`);
 
 // ── 3. Dengan key → muncul lengkap ────────────────────────────────────────
 const withKey = resolveCatalog({ MCP_INSTABOX_API_KEY: 'ibk_test_123' });
-check('dengan MCP_INSTABOX_API_KEY → instabox muncul', withKey.length >= 7 && withKey.some(c => c.id === 'instabox'));
-check('apiKey instabox kebaca dari env', withKey[0]?.apiKey === 'ibk_test_123', String(withKey[0]?.apiKey));
-check('name instabox = Instabox', withKey[0]?.name === 'Instabox');
+check('dengan MCP_INSTABOX_API_KEY → instabox muncul', withKey.some(c => c.id === 'instabox'));
+const ibxKeyed = withKey.find(c => c.id === 'instabox');
+check('apiKey instabox kebaca dari env', ibxKeyed?.apiKey === 'ibk_test_123', String(ibxKeyed?.apiKey));
+check('name instabox = Instabox', ibxKeyed?.name === 'Instabox');
 
 // ── 4. URL override lewat MCP_INSTABOX_URL ────────────────────────────────
 const override = resolveCatalog({ MCP_INSTABOX_API_KEY: 'x', MCP_INSTABOX_URL: 'https://proxy.contoh/mcp' });
-check('MCP_INSTABOX_URL menimpa url default', override[0]?.url === 'https://proxy.contoh/mcp', String(override[0]?.url));
+const overIbx = override.find(c => c.id === 'instabox');
+check('MCP_INSTABOX_URL menimpa url default', overIbx?.url === 'https://proxy.contoh/mcp', String(overIbx?.url));
 
-// dua-duanya siap → dua entry
-const both = resolveCatalog({ MCP_SERVER_URL: 'https://contoh.test/mcp', MCP_INSTABOX_API_KEY: 'ibk_x' });
-check('ktools + instabox + no-auth entries muncul', both.length >= 8 && both.some(c => c.id === 'instabox') && both.some(c => c.id === 'ktools'));
-
-// ── 5. E2E: /connect catalog add instabox ─────────────────────────────────
+// ── 5. E2E: /mcp add catalog instabox ────────────────────────────────────
 const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'kian-m89-'));
 const prevHome = process.env.HOME;
 const prevKey = process.env.MCP_INSTABOX_API_KEY;
@@ -48,8 +44,8 @@ process.env.HOME = TMP_HOME;
 process.env.MCP_INSTABOX_API_KEY = 'ibk_e2e_key';
 try {
   const { handleConnect } = await import('../src/commands/connect.ts');
-  const changed = await handleConnect('catalog add instabox');
-  check('/connect catalog add instabox → state berubah', changed === true);
+  const changed = await handleConnect('add catalog instabox');
+  check('/mcp add catalog instabox → state berubah', changed === true);
   const file = path.join(TMP_HOME, '.kian_data', 'connections.json');
   check('connections.json dibuat', fs.existsSync(file));
   const store = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -57,7 +53,7 @@ try {
   check('koneksi Instabox tersimpan (url + active)', conn?.url === 'https://api.instabox.sh/mcp' && conn?.active === true);
   check('koneksi Instabox bawa apiKey dari env', conn?.apiKey === 'ibk_e2e_key', String(conn?.apiKey));
 
-  const changed2 = await handleConnect('catalog add instabox');
+  const changed2 = await handleConnect('add catalog instabox');
   check('add dua kali → false (udah ditambahkan)', changed2 === false);
 } finally {
   process.env.HOME = prevHome;
