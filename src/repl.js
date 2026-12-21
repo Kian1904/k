@@ -234,6 +234,53 @@ async function startREPL() {
 
   printSystemMessage(`KIANNNNN aktif. Mode percakapan dimulai.\nKetik pesan kamu atau gunakan /command.\nGunakan /help untuk daftar perintah.`);
 
+  // M110: auto-resume — deteksi journal non-terminal, tanya user.
+  // Hanya di sesi TTY interaktif (test/pipe gak boleh nyangkut nunggu input),
+  // cuma task yang baru (6 jam terakhir), dan yang punya aksi nyata.
+  try {
+    const isInteractive = Boolean(process.stdout.isTTY) && readEnv('AUTO_RESUME') !== '0';
+    if (isInteractive) {
+      const { listTaskFiles, taskSummaryFromJournal } = await import('./task-journal.ts');
+      const { planResume, buildResumeInstruction } = await import('./experimental/task-resume.js');
+      const now = Date.now();
+      const FRESH_MS = 6 * 60 * 60 * 1000;
+      const files = listTaskFiles();
+      const pending = files
+        .map(f => ({ file: f, summary: taskSummaryFromJournal(f) }))
+        .filter(x => {
+          const s = x.summary;
+          if (!s || s.terminal) return false;
+          if (s.actions < 1) return false;
+          const t = new Date(s.updatedAt || s.startedAt || 0).getTime();
+          return Number.isFinite(t) && now - t <= FRESH_MS;
+        })
+        .sort((a, b) => {
+          const ta = new Date(a.summary.updatedAt || 0).getTime();
+          const tb = new Date(b.summary.updatedAt || 0).getTime();
+          return tb - ta;
+        })
+        .slice(0, 2);
+      if (pending.length > 0) {
+        for (const p of pending) {
+          const plan = planResume(p.file);
+          if (!plan.canResume) continue;
+          const goal = (plan.goal || '').slice(0, 80);
+          print('info', `Ada task yang belum selesai: "${goal}" (${plan.completedActions.length}✓ ${plan.failedActions.length}✗)`);
+          const ans = await ask('  Lanjutkan task ini? (y/n): ');
+          if (ans.trim().toLowerCase() === 'y') {
+            const resumeInstruction = buildResumeInstruction(plan);
+            logStep({ threadId, role: 'user', content: `[RESUME] ${plan.goal}` });
+            await withBusy(() => runInstruction(resumeInstruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval, askUser));
+            updateCtxIndicator(threadId);
+            break; // resume satu task, jangan tanya yang lain
+          }
+        }
+      }
+    }
+  } catch {
+    // auto-resume best-effort
+  }
+
   // M87: scheduler auto-sync — tick 30 dtk, yang nentuin jalan/gak = config
   // `sync.intervalMin` + mode cloud (lihat core/memory-auto-sync.ts).
   const autoSync = createMemoryAutoSync({ isBusy: () => taskBusy });

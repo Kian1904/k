@@ -2862,3 +2862,33 @@ sendiri CLI-nya dan TUI "gak ada efek apa-apa".
 - `tsc --noEmit` → exit 0.
 
 **Cara pakai:** `K_UI=ink ./bin/kian` (atau `K_UI=ink npm start`).
+
+## M110 — Auto-resume, stream recovery, casual compaction, TUI border, /mcp (2026-12-21)
+
+**Auto-resume (`src/repl.js`):**
+- Startup mendeteksi task journal non-terminal (via `listTaskFiles` + `taskSummaryFromJournal`).
+- Gate: hanya sesi TTY interaktif (`process.stdout.isTTY`), bisa dimatikan dengan `AUTO_RESUME=0`.
+- Filter: hanya task 6 jam terakhir (`FRESH_MS`), wajib punya >= 1 aksi, maksimal 2 task terbaru.
+- Prompt `Lanjutkan task ini? (y/n)` → `buildResumeInstruction(plan)` → `runInstruction`.
+- Journal dari test/pipe tidak memicu prompt (non-TTY) → test suite tidak nyangkut.
+
+**Stream recovery (`src/run-casual.js`):**
+- Kalau provider mati di tengah streaming, `raw` partial tetap dipakai (tidak throw selama ada teks).
+- Reply ditandai `[Stream terputus di tengah — jawaban di atas parsial.]`.
+
+**Auto-compact casual (`src/run-casual.js`):**
+- `buildCasualHistoryText`: kalau > 30 pesan atau > 15K char → pesan lama diringkas 1 baris
+  dalam `[Ringkasan N pesan sebelumnya]`, 10 pesan terbaru tetap detail. Pesan TERBARU diprioritaskan.
+- Command list di CASUAL_SYSTEM: `/connect` → `/mcp`, + `/setup`.
+
+**TUI (`src/renderer/`):**
+- Outer border round `#C46A4A` di Shell; border `#444` di MainContent.
+- HistoryItemDisplay: label `[YOU]` / `[KATSUKI]` / `[INFO]`, wrap, marginBottom 1.
+- Footer: `⏳ <status>` saat busy, simbol ⏎ ⇥ ⌃C, `wrap="truncate-end"`.
+
+**MCP (`mcp/catalog/`, `src/commands/connect.ts`):**
+- Catalog dipangkas ke 7 entry: context7, deepwiki, exa, firecrawl, instabox, trends, vercel.
+- `/connect` → `/mcp` (list | add <url> | add catalog <id> | info <name>). `toggle`/`key` dihapus.
+- `/setup github` (device flow + credential helper), `/setup vercel`.
+
+**Verifikasi:** `bash run-suite.sh` → 2408 pass, 0 fail | 156 file. `tsc --noEmit` → exit 0.

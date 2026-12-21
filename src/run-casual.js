@@ -149,6 +149,9 @@ Jawab dengan santai dan langsung — tidak perlu format khusus, tidak perlu list
       // kita tahan sampai ketemu penanda akhir think, sisanya baru dicetak.
       let started = false;   // sudah lewat blok thinking?
       let raw = '';          // akumulasi buat deteksi tag thinking
+      // M110: stream recovery — kalau provider mati di tengah, simpan partial
+      // yang udah keluar, jangan lempar error yang bikin reply ilang total.
+      let streamError = null;
 
       // M80h: streaming reply harus lewat stream sink (bukan stdout mentah —
       // stdout mentah ketimpa frame Ink di mode TUI).
@@ -159,27 +162,33 @@ Jawab dengan santai dan langsung — tidak perlu format khusus, tidak perlu list
         process.stdout.write(text);
       };
 
-      reply = await askWithFallback(CASUAL_SYSTEM, instruction, {
-        onToken: (t) => {
-          raw += t;
-          if (started) { flush(t); return; }
+      try {
+        reply = await askWithFallback(CASUAL_SYSTEM, instruction, {
+          onToken: (t) => {
+            raw += t;
+            if (started) { flush(t); return; }
 
-          // Belum lewat thinking: cek apakah sudah ada '</think>'.
-          const closeIdx = raw.search(/<\/think>/i);
-          if (closeIdx !== -1) {
-            started = true;
-            const after = raw.slice(closeIdx + '</think>'.length).replace(/^\s+/, '');
-            if (after) flush(after);
-            return;
-          }
-          // Kalau >600 char dan gak pernah ada tag thinking, anggap gak ada
-          // blok thinking — langsung cetak semuanya (hindari output nyangkut).
-          if (raw.length > 600 && !/<think>/i.test(raw)) {
-            started = true;
-            flush(raw);
-          }
-        },
-      });
+            // Belum lewat thinking: cek apakah sudah ada '</think>'.
+            const closeIdx = raw.search(/<\/think>/i);
+            if (closeIdx !== -1) {
+              started = true;
+              const after = raw.slice(closeIdx + '</think>'.length).replace(/^\s+/, '');
+              if (after) flush(after);
+              return;
+            }
+            // Kalau >600 char dan gak pernah ada tag thinking, anggap gak ada
+            // blok thinking — langsung cetak semuanya (hindari output nyangkut).
+            if (raw.length > 600 && !/ thinking/i.test(raw)) {
+              started = true;
+              flush(raw);
+            }
+          },
+        });
+      } catch (err) {
+        streamError = err;
+        // Partial content yang sudah keluar tetap dipakai.
+        if (!raw || !raw.trim()) throw err;
+      }
 
       // Sisa yang belum tercetak (kalau model gak pernah nulis </think>)
       if (!started) {
@@ -188,6 +197,13 @@ Jawab dengan santai dan langsung — tidak perlu format khusus, tidak perlu list
       }
       // newline penutup stream
       if (!getStreamSink()) process.stdout.write('\n');
+
+      // M110: kalau stream gagal di tengah tapi ada partial, beri tanda.
+      if (streamError) {
+        reply = raw.replace(/<think[\s\S]*?<\/think>/gi, '').trim()
+          + '\n\n[Stream terputus di tengah — jawaban di atas parsial.]';
+        if (!getStreamSink()) printAssistantReply('\n[Stream terputus di tengah — jawaban parsial disimpan.]');
+      }
     } else {
       reply = await askWithFallback(CASUAL_SYSTEM, instruction);
       printAssistantReply(reply.replace(/<think[\s\S]*?<\/think>/gi, '').trim());
