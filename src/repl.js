@@ -824,15 +824,18 @@ async function startREPL() {
     dbg('Intent:', intent);
 
     if (intent === 'casual') {
+      // M105: cetak pesan user DULU (sebelum stream) — sebelumnya user line
+      // dicetak SETELAH endStream, jadi reply muncul di atas "> pesan user".
+      if (shell) print('user', instruction);
       const response = await runCasual(instruction, getRecentConversation(threadId, 10), stats, trackProvider, trackAction);
       logStep({ threadId, role: 'user', content: instruction });
       logStep({ threadId, role: 'assistant', content: response });
       
-      // M80h: lewat sink — stdout mentah ketimpa frame Ink.
+      // M80h + M105: streaming sudah nge-print reply ke shell (streamChunk);
+      // endStream commit jadi baris. JANGAN printAssistantReply lagi — streamSink
+      // bakal nge-stream teks yang sama → reply dobel.
       if (shell) {
         shell.api.endStream();
-        print('user', instruction);
-        printAssistantReply(String(response));
       } else {
         process.stdout.write(`> ${instruction}\n`);
         process.stdout.write(`KIANNNNN: ${response}\n`);
@@ -840,15 +843,14 @@ async function startREPL() {
       updateCtxIndicator(threadId);
     }
     else if (intent === 'hybrid') {
+      if (shell) print('user', instruction);
       const response = await runCasual(instruction, [], stats, trackProvider, trackAction);
       logStep({ threadId, role: 'user', content: instruction });
       logStep({ threadId, role: 'assistant', content: response });
       
-      // M80h: lewat sink (lihat blok casual di atas).
+      // M80h + M105: sama seperti casual — stream sudah nge-print; jangan dobel.
       if (shell) {
         shell.api.endStream();
-        print('user', instruction);
-        printAssistantReply(String(response));
       } else {
         process.stdout.write(`> ${instruction}\n`);
         process.stdout.write(`KIANNNNN: ${response}\n`);

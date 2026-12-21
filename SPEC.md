@@ -561,6 +561,22 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   M101) sekarang tidak di-print ulang — sebelumnya reply sama muncul 2x.
 - Test: `tests/test-casual-identity-m104.mjs` — **6 pass, 0 fail**.
 
+**M105 — reply casual dobel (streaming + printAssistantReply) + fakta personal dari chat disimpan:**
+- **Bug dobel**: di `repl.js` blok casual/hybrid, setelah streaming (`streamChunk`)
+  ada `shell.api.endStream()` lalu `printAssistantReply(response)` — lewat
+  `streamSink` teks yang sama di-stream lagi → reply muncul 2x. Plus
+  `print('user')` dipanggil SETELAH endStream → urutan user/reply kebalik.
+  Fix: `print('user')` sebelum `runCasual`, dan cuma `endStream()` setelahnya
+  (tanpa `printAssistantReply`).
+- **Bug memory**: chat casual ga pernah nyimpen fakta — cuma task path yang
+  punya `ACTION: remember`. "panggil aku Kian" ilang → ditanya "siapa nama aku?"
+  jawab "belum ada info di memori". Fix (`run-casual.js`): `extractPersonalFacts()`
+  (pola `nama aku/namaku/panggil aku X`) → `executeRemember('nama', X, 'dari chat casual')`
+  (dual-write: agent_decisions + memory graph note). Retrieval `loadTaskMemory`
+  nemu "nama Kian" buat query "siapa nama aku?".
+- Data user: fakta `nama=Kian` di-seed ke memory (biar chat yang sekarang ikut bener).
+- Test: `tests/test-casual-memory-m105.mjs` — **11 pass, 0 fail**.
+
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
 - Selamatkan arsitektur `renderer/Shell.tsx` (dumb shell + ShellApi

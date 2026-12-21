@@ -40,6 +40,33 @@ export function buildCasualHistoryText(history = []) {
   return 'Context percakapan sebelumnya:\n' + lines.join('\n') + '\n\n';
 }
 
+/**
+ * M105: pola fakta personal yang user sebut di chat casual ("panggil aku Kian",
+ * "nama aku Kian"). Sebelumnya cuma task path yang punya ACTION: remember —
+ * fakta di chat casual ilang begitu aja.
+ */
+const PERSONAL_FACT_PATTERNS = [
+  { re: /(?:nama(?:ku| aku| saya)|aku bernama|saya bernama)\s*(?:adalah|itu|=|:)?\s*([A-Za-z][A-Za-z0-9_.-]{1,24})/i, key: 'nama' },
+  { re: /(?:panggil(?: aku| saya| gw)?)\s+([A-Za-z][A-Za-z0-9_.-]{1,24})/i, key: 'nama' },
+];
+
+/** Ekstrak fakta personal dari pesan user. Diekspor buat test. */
+export function extractPersonalFacts(text) {
+  const s = String(text ?? '');
+  const out = [];
+  for (const { re, key } of PERSONAL_FACT_PATTERNS) {
+    const m = s.match(re);
+    if (!m || !m[1]) continue;
+    const raw = m[1].replace(/[.-]+$/, '');
+    if (!raw) continue;
+    const value = raw.charAt(0).toUpperCase() + raw.slice(1);
+    if (!out.some((f) => f.key === key && f.value.toLowerCase() === value.toLowerCase())) {
+      out.push({ key, value });
+    }
+  }
+  return out;
+}
+
 export async function runCasual(instruction, history = [], stats, trackProvider, trackAction) {
   const historyText = buildCasualHistoryText(history);
   // M99: casual juga dapet memory relevan (limit 2, biar ga bengkak).
@@ -120,6 +147,16 @@ Jawab dengan santai dan langsung — tidak perlu format khusus, tidak perlu list
       reply = await askWithFallback(CASUAL_SYSTEM, instruction);
       printAssistantReply(reply.replace(/<think[\s\S]*?<\/think>/gi, '').trim());
     }
+
+    // M105: fakta personal ("panggil aku Kian") disimpan ke memory. Sebelumnya
+    // cuma task path yang punya ACTION: remember, jadi nama user ilang di chat.
+    try {
+      const facts = extractPersonalFacts(instruction);
+      if (facts.length) {
+        const { executeRemember } = await import('./core/execution/memory.ts');
+        for (const f of facts) executeRemember(f.key, f.value, 'dari chat casual');
+      }
+    } catch { /* best-effort */ }
 
     blank();
 
