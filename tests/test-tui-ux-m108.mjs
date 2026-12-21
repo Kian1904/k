@@ -41,6 +41,14 @@ const check = (l, c, x = '') => c ? (pass++, console.log(`  PASS ${l}`)) : (fail
   check('registry: /task added', src.includes("/task"));
   check('registry: /clear added', src.includes("/clear"));
   check('registry: /setup added', src.includes("/setup"));
+  check('registry: /update added', src.includes('/update'));
+  // urut abjad: ambil semua name, bandingkan dengan versi sorted
+  const nameList = src.match(/name: '\/[a-z]+'/g);
+  if (nameList) {
+    const sorted = [...nameList].sort();
+    const ok = nameList.every((n, i) => n === sorted[i]);
+    check('registry: urut abjad', ok);
+  }
 }
 
 // ── 5. spacing di Shell: marginTop main content + footer ──────────────────

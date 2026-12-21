@@ -296,6 +296,20 @@ async function startREPL() {
       continue;
     }
 
+    // /update — M109c: git pull update KIAN dari repo (jalan di TUI & TTY)
+    if (instruction.toLowerCase().startsWith('/update')) {
+      print('info', 'Mencari update dari repo...');
+      const { execSync } = await import('node:child_process');
+      try {
+        const out = execSync('cd ~/k && git pull origin master 2>&1', { encoding: 'utf8', timeout: 30000 });
+        print('update', out.trim().split('\n').pop() || 'sudah terbaru.');
+        print('info', 'Restart KIAN untuk menerapkan update.');
+      } catch (err) {
+        print('error', `Gagal update: ${err.message}`);
+      }
+      continue;
+    }
+
     // /rollback [filepath]
     if (instruction.toLowerCase().startsWith('/rollback')) {
       const filepath = instruction.split(' ')[1];
