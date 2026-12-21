@@ -492,6 +492,54 @@ export async function runTask(
       continue;
     }
 
+    // --- MAKE TOOL (M109) — agent bikin plugin + skill dari memory ---
+    if (step.action === 'make_tool') {
+      actionIndicator('make_tool', step.target as string);
+      const name = (step.target as string).trim();
+      const summary = (step.value as string).trim();
+      const code = (step.content as string).trim();
+      const description = (step.new_content as string).trim();
+      let made = 0;
+
+      // 1. tulis plugin
+      try {
+        const { pluginsDir } = await import('./core/plugins.ts');
+        const pluginDir = pluginsDir();
+        fs.mkdirSync(pluginDir, { recursive: true });
+        const pluginCode = `// auto-generated tool: ${name} (M109)\nexport default {\n  name: '${name}',\n  summary: '${summary}',\n  format: \`Format ${name}:\\nREASONING: <alasan>\\nACTION: ${name}\\n<args>\`,\n  async run(ctx) {\n${code.replace(/^/gm, '    ')}\n  },\n};\n`;
+        fs.writeFileSync(path.join(pluginDir, `${name}.mjs`), pluginCode, 'utf8');
+        made++;
+      } catch (err) {
+        print('error', `gagal nulis plugin: ${(err as Error).message}`);
+      }
+
+      // 2. tulis skill
+      if (description) {
+        try {
+          const { writeSkill } = await import('./core/skills.ts');
+          writeSkill({ name, description: summary || description.slice(0, 120), body: description + (description.includes('```') ? '' : `\n\nKode:\n\`\`\`js\n${code}\n\`\`\``) });
+          made++;
+        } catch (err) {
+          print('error', `gagal nulis skill: ${(err as Error).message}`);
+        }
+      }
+
+      // 3. reload plugin
+      if (made > 0) {
+        try {
+          const { loadPlugins } = await import('./core/plugins.ts');
+          await loadPlugins();
+        } catch { /* reload best-effort */ }
+      }
+
+      pushHistory({ action: 'make_tool', target: name, summary: `${made} artifact dibuat`, approved: true });
+      print('make_tool', `tool "${name}" dibuat (${made} artifact)`);
+      if (threadId) {
+        logStep({ threadId, role: 'assistant', content: `make_tool: ${name} (${made} artifact)`, actionType: 'make_tool', reasoning: step.reasoning });
+      }
+      continue;
+    }
+
     // --- REMEMBER ---
     if (step.action === 'remember') {
       actionIndicator('remember', step.key);

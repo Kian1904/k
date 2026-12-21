@@ -51,7 +51,7 @@ selesaikan bagian yang bisa kamu kerjakan, lalu SUMMARY jelaskan asumsi yang kam
 Utamakan edit yang benar dan verifikasi lewat bash sebelum bilang done.
 Buat hitung/olah data pakai ACTION: python (atau node kalau python ga cocok) — jangan
 paksa bash buat aritmatika; hasil WAJIB di-print.`,
-    actions: ['read', 'list_dir', 'glob', 'grep', 'edit', 'write', 'append', 'mkdir', 'bash', 'python', 'node', 'mcp_call', 'todo', 'ask_user', 'chat', 'remember', 'delegate'],
+    actions: ['read', 'list_dir', 'glob', 'grep', 'edit', 'write', 'append', 'mkdir', 'bash', 'python', 'node', 'mcp_call', 'todo', 'ask_user', 'chat', 'remember', 'delegate', 'make_tool'],
     mcpTools: null,    // semua MCP tool
     maxLoops: 25,
     search: false,

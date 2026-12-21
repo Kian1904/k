@@ -1,27 +1,23 @@
-.env
-node_modules/
 
-# gemini-cli settings
-.gemini/
-
-# GitHub App credentials
-gha-creds-*.json
-
-# Qwen Code local memory
-/.qwen/
-
-#config json
-.settings.json
 # Config LOKAL user (isi sebenarnya: model, routing, vault path).
-# Yang ke-commit = config.template.yaml (tanpa data pribadi).
-config.yaml
-config.local.yaml
-
-# temp env hasil test (dibikin tiap run suite, jangan sampai ke-commit)
-.tmp-env-*/
-
+# GitHub App credentials
 # Go build output (binary di-build lokal via ./build-go.sh)
-core-go/bin/
-
+# Qwen Code local memory
+# Yang ke-commit = config.template.yaml (tanpa data pribadi).
+# gemini-cli settings
 # tarball hasil `npm pack`
+# temp env hasil test (dibikin tiap run suite, jangan sampai ke-commit)
+#config json
 *.tgz
+.env
+.gemini/
+.settings.json
+.tmp-env-*/
+.tmp-kian-m51-*
+/.qwen/
+config.local.yaml
+config.yaml
+core-go/bin/
+gha-creds-*.json
+node_modules/
+.tmp-kian-m51-*

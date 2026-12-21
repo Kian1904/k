@@ -109,7 +109,7 @@ const DONE = 'REASONING: beres\nACTION: done\nSUMMARY: Selesai.';
 
 try {
   const allNames = listTools().map((t) => t.name);
-  check('registry punya 23 tool (22 action + done)', allNames.length === 23);
+  check('registry punya 24 tool (23 action + done)', allNames.length === 24);
 
   // ── 1. write ─────────────────────────────────────────────────────────────
   {

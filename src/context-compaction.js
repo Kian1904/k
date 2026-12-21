@@ -75,6 +75,8 @@ export function summarizeEntry(h, idx) {
       return `Langkah ${n}: TODO (${(h.items || []).filter((x) => x.done).length}/${(h.items || []).length} selesai)`;
     case 'ask_user':
       return `Langkah ${n}: ASK_USER "${String(h.question || '').slice(0, 80)}" — jawaban: "${String(h.answer || '').slice(0, 120)}"`;
+    case 'make_tool':
+      return `Langkah ${n}: MAKE_TOOL ${h.target || ''} — ${h.summary || 'dibuat'}`;
     default:
       if (h.plugin) {
         return `Langkah ${n}: PLUGIN ${String(h.action || '').toUpperCase()} — ${String(h.error || h.output || '').slice(0, 120)}`;

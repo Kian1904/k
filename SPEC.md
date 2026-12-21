@@ -609,6 +609,26 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   `/tools`, `/plugin`, `/task`, `/clear`, `/setup`) — sekarang 27 command.
 - Test: `tests/test-tui-ux-m108.mjs` — **18 pass, 0 fail**.
 
+**M109 — tool + skill dari memory (agent bikin plugin + skill sekaligus):**
+- **Skill system** (`src/core/skills.ts`): `listSkills()`, `readSkill(name)`,
+  `writeSkill({name, description, body})`, `deleteSkill`, `formatSkillsForPrompt()`.
+  Skill disimpan sebagai `.md` file di `~/.kian_data/skills/<name>.md` dengan
+  frontmatter YAML. Index skill di-inject ke `getSystemPrompt()`.
+- **Action baru: `make_tool`** — 24th action (23 + done). Agent bisa nulis
+  plugin + skill dari memory dalam satu langkah.
+  - `NAME`: nama snake_case
+  - `SUMMARY`: 1 baris deskripsi (→ plugin summary + skill description)
+  - `DESCRIPTION`: body skill (→ file .md)
+  - `CODE`: body fungsi `run(ctx)` (→ plugin .mjs)
+  - Executor nulis file `.mjs` ke `~/.kian_data/plugins/`, file `.md` ke
+    `~/.kian_data/skills/`, lalu `loadPlugins()` → tool langsung terdaftar.
+  - Prompt otomatis include hint: "kalau ada prosedur berulang di memory,
+    bikin tool baru dengan ACTION: make_tool".
+- **Registry bump**: 23 action + done → 24 tool. Plugin mode test di-update
+  (26 → 27 plugin mode full).
+- Test: `tests/test-memory-plugins-m109.mjs` — **25 pass, 0 fail**.
+- Suite: **2317+ pass, 0 fail, 153+ file**; tsc 0.
+
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
 - Selamatkan arsitektur `renderer/Shell.tsx` (dumb shell + ShellApi

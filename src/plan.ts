@@ -21,7 +21,8 @@ export type PlanActionName =
   | 'edit' | 'write' | 'append' | 'mkdir' | 'bash' | 'done' | 'read'
   | 'list_dir' | 'remember' | 'mcp_call' | 'web_search' | 'web_fetch'
   | 'chat' | 'delete' | 'rename' | 'move' | 'delegate'
-  | 'python' | 'node' | 'glob' | 'grep' | 'todo' | 'ask_user';
+  | 'python' | 'node' | 'glob' | 'grep' | 'todo' | 'ask_user'
+  | 'make_tool';
 
 /**
  * Satu langkah hasil parse balasan LLM. Field opsional karena isinya
@@ -457,6 +458,22 @@ Kerjakan task tersebut sekarang — langsung pilih ACTION yang paling logis.`;
     const options = optMatch ? optMatch[1].split('|').map((s) => s.trim()).filter(Boolean) : [];
     const step: PlanStep = { action, reasoning, question: qMatch[1].trim(), options };
     return step;
+  }
+
+  if (action === 'make_tool') {
+    const nameMatch = raw.match(/NAME:\s*([a-z][a-z0-9_]+)/i);
+    if (!nameMatch) throw stepError('ACTION make_tool tapi tidak ada NAME (snake_case).\n', raw);
+    const summaryMatch = raw.match(/SUMMARY:\s*(.*)/i);
+    const descMatch = raw.match(/DESCRIPTION:\s*([\s\S]*?)(?:\n[A-Z_]+:|$)/);
+    const codeMatch = raw.match(/CODE:\s*\|\s*\n([\s\S]*?)(?:\n[A-Z_]+:|$)/);
+    if (!codeMatch) throw stepError('ACTION make_tool tapi tidak ada CODE (blok setelah CODE: |).\n', raw);
+    return {
+      action, reasoning,
+      target: nameMatch[1].trim(),
+      value: summaryMatch ? summaryMatch[1].trim() : '',
+      content: codeMatch[1].trim(),
+      new_content: descMatch ? descMatch[1].trim() : '',
+    };
   }
 
   // M92: plugin action — argumen generik dari semua field KEY: VALUE.

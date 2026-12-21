@@ -63,8 +63,8 @@ console.log('\n[6] Batas aksi diketahui parser');
 // jumlahnya, tapi: setiap aksi yang dibolehkan ke agent HARUS dikenali parser.
 // Kalau ada yang kelewat, agent bakal "boleh" melakukan sesuatu yang parse-nya
 // ditolak diam-diam.
-check('KNOWN_ACTIONS: 22 aksi (termasuk python/node, glob/grep/todo/ask_user) + delegate',
-  KNOWN_ACTIONS.length === 22, `dapat ${KNOWN_ACTIONS.length}`);
+check('KNOWN_ACTIONS: 23 aksi (termasuk python/node, glob/grep/todo/ask_user, make_tool) + delegate',
+  KNOWN_ACTIONS.length === 23, `dapat ${KNOWN_ACTIONS.length}`);
 check('python/node dikenal sebagai action agent (M82)',
   ['python', 'node'].every(a => KNOWN_ACTIONS.includes(a)));
 check('glob/grep/todo/ask_user dikenal sebagai action agent (M91)',

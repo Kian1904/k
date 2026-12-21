@@ -158,16 +158,16 @@ try {
     check('mode minimal: parser nolak action yang ga aktif', threw);
 
     setToolMode('standard');
-    check('mode standard: semua bawaan, tanpa plugin', listTools().length === 23 && !toolNames().includes('hello'));
+    check('mode standard: semua bawaan, tanpa plugin', listTools().length === 24 && !toolNames().includes('hello'));
     setToolMode('full');
-    check('mode full: plugin ikut aktif lagi', toolNames().includes('hello') && listTools().length === 26);
+    check('mode full: plugin ikut aktif lagi', toolNames().includes('hello') && listTools().length === 27);
 
     const persisted = setToolModePersisted('minimal');
     check('mode persisted: state file nulis mode', persisted === 'minimal' && readPluginState().mode === 'minimal' && fs.existsSync(pluginStatePath()));
     setToolMode('full');
     // balikin state file ke full biar ga nyangkut
     setToolModePersisted('full');
-    check('mode balik full: semua aktif', toolNames().includes('hello') && listTools().length === 26);
+    check('mode balik full: semua aktif', toolNames().includes('hello') && listTools().length === 27);
   }
 
   // ── 6. /plugin command ────────────────────────────────────────────────────

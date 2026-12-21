@@ -22,6 +22,15 @@ JANGAN melakukan langkah lain setelah mcp_call kecuali user meminta. Anggap task
 // plugin tool / mode baru langsung ikut ke prompt tanpa restart proses.
 export const ACTION_FORMAT = buildActionFormat();
 
+// M109: blok skill index buat prompt — dimuat sekali saat startup.
+// Kalau user bikin tool baru via ACTION: make_tool, skill index ikut
+// ter-update via registryVersion (make_tool → registerTool → bump version).
+let _skillsBlock = '';
+try {
+  const { formatSkillsForPrompt } = await import('../core/skills.ts');
+  _skillsBlock = formatSkillsForPrompt();
+} catch { /* skills dir mungkin kosong */ }
+
 // Aturan khusus web_search — hanya relevan untuk agent yang boleh search.
 const SEARCH_RULES = `
 
@@ -58,7 +67,7 @@ export function getSystemPrompt() {
   if (_cachedSystemPrompt === '' || v !== _cacheVersion) {
     // M92: SEARCH_RULES cuma relevan kalau web_search aktif di mode ini.
     const searchRules = toolNames().includes('web_search') ? SEARCH_RULES : '';
-    _cachedSystemPrompt = `${constitutionText}${BASE_BEHAVIOR}${getActionFormat()}${searchRules}`;
+    _cachedSystemPrompt = `${constitutionText}${BASE_BEHAVIOR}${getActionFormat()}${searchRules}${_skillsBlock}`;
     _cacheVersion = v;
   }
   return _cachedSystemPrompt;

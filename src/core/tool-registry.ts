@@ -278,6 +278,20 @@ ACTION: ask_user
 QUESTION: <pertanyaan singkat dan jelas>
 OPTIONS: <opsional: pilihan jawaban dipisah |>`,
   },
+  {
+    name: 'make_tool',
+    summary: 'Buat tool + skill baru dari prosedur yang dipelajari di memory',
+    group: 'meta',
+    format: `Format make_tool (buat tool plugin + skill markdown dari prosedur yang dipelajari):
+REASONING: <alasan>
+ACTION: make_tool
+NAME: <snake_case>
+SUMMARY: <1 baris deskripsi>
+DESCRIPTION: <deskripsi skill panjang>
+CODE: |
+  return { ok: true, output: ... };
+`,
+  },
 ];
 
 const registry = new Map<string, ToolDef>();
