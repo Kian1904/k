@@ -629,6 +629,40 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
 - Test: `tests/test-memory-plugins-m109.mjs` — **25 pass, 0 fail**.
 - Suite: **2317+ pass, 0 fail, 153+ file**; tsc 0.
 
+**M109b — Memory Supersede Langsung (patch MAX 2026-12-21):**
+- Bug regresi: koreksi "ungu tua → hijau zamrud" kalah sama nilai lama karena
+  supersede cuma terjadi di evolve pass (batch saat idle) — recall yang datang
+  sebelum evolve jalan lihat 2 note sama-sama `is_latest=1`, model pilih salah.
+- Supersede key sama sekarang LANGSUNG saat `remember`, bukan nunggu evolve.
+  Remember identik (key+value sama persis, sudah latest) skip antrian evolve.
+- `SELECT rowid, *` di semua query memory — `seq` beneran kebaca (>0),
+  tie-break same-ms di evolve & retrieval jalan.
+- Recency bonus retrieval (maks 0.3, meluruh ~30 hari) + tie-break skor sama
+  pilih yang lebih baru.
+- Test: `tests/test-memory-supersede-m109.mjs` — **6 pass, 0 fail**.
+- Suite: **2296 pass, 0 fail, 152 file**; tsc 0. Commit `2c0e36b`.
+
+**M109c — /update command + registry urut abjad:**
+- `/update` di repl: `git pull origin master` via execSync, hasil ditampilkan,
+  restart suruh manual. Jalan di TUI & TTY.
+- `command-registry.js`: semua 27 command urut abjad.
+- Test: `tests/test-tui-ux-m108.mjs` — **20 pass, 0 fail**.
+- Commit `c886c59`.
+
+**M110 — KIAN sebagai MCP server (15 built-in tools):**
+- `mcp/server.js`: stdio JSON-RPC 2.0 server — KIAN sendiri jadi MCP server
+  untuk Claude Code, Codex, Hermes, dll.
+- 15 tool: `kian_status`, `kian_tools`, `memory_remember`, `memory_recall`,
+  `memory_list`, `memory_evolve`, `skill_list`, `skill_read`, `skill_write`,
+  `skill_delete`, `file_read`, `file_write`, `file_list`, `glob_find`,
+  `grep_search`, `shell_exec`.
+- Jalankan: `kian mcp` (stdio transport, 1 JSON per baris).
+- File ops pake guard `isSafePath` (workspace root).
+- `shell_exec` bisa dimatikan via env `KIAN_MCP_NO_EXEC=1`.
+- `bin/kian` + `index.js --help`: tambah entry `kian mcp`.
+- Test: `tests/test-mcp-server-m110.mjs` — **53 pass, 0 fail**.
+- Suite: **2382 pass, 0 fail | 155 file**; tsc 0.
+
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
 - Selamatkan arsitektur `renderer/Shell.tsx` (dumb shell + ShellApi

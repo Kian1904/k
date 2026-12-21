@@ -22,6 +22,7 @@ if (argv.includes('--help') || argv.includes('-h')) {
   console.log('Pakai:');
   console.log('  kian                 buka REPL interaktif');
   console.log('  kian web             buka UI di browser (127.0.0.1, default port 3080)');
+  console.log('  kian mcp             jalanin MCP stdio server (tools buat Claude/Codex/Hermes)');
   console.log('  kian --help         tampil bantuan ini');
   console.log('  kian --version      tampil versi');
   console.log('');

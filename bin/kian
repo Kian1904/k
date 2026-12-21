@@ -11,4 +11,11 @@ import { register } from 'tsx/esm/api';
 register();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-await import(pathToFileURL(path.join(__dirname, '..', 'index.js')).href);
+const args = process.argv.slice(2);
+
+if (args[0] === 'mcp') {
+  // kian mcp — MCP stdio server
+  await import(pathToFileURL(path.join(__dirname, '..', 'mcp', 'server.js')).href);
+} else {
+  await import(pathToFileURL(path.join(__dirname, '..', 'index.js')).href);
+}
