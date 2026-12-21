@@ -47,7 +47,7 @@ const check = (l, c, x = '') => c ? (pass++, console.log(`  PASS ${l}`)) : (fail
   const { listTools, toolNames } = await import('../src/core/tool-registry.ts');
   const names = listTools().map(t => t.name);
   check('registry punya make_tool', names.includes('make_tool'));
-  check('registry count 24 (23 action + done)', names.length === 24);
+  check('registry count 25 (24 action + done)', names.length === 25);
 }
 
 // ── 3. plan.ts: parser make_tool ──────────────────────────────────────────

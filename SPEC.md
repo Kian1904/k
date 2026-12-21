@@ -2962,3 +2962,27 @@ Ditambah pushLine per baris = setState per baris = puluhan repaint berturut-turu
 **Verifikasi live (Termux, 21 Des):** DeepWiki + Firecrawl 2.7 dtk total, 3+3 tools
 (`ask_wiki_question`, `firecrawl_scrape`, …); `getRepoInfo().hasGh === true` (gh 2.107.0).
 `tests/test-mcp-gh-fixes-m110.mjs` 14 pass; suite 2450 pass, 0 fail | 158 file; tsc 0.
+
+### M110 — Tool `gh` + identitas GitHub sampai ke model
+
+**Masalah:** gh terinstall + login di sistem, tapi model tetap bilang "tidak punya akses".
+Tidak ada tool gh, dan git context tidak membawa username GitHub (plus casual mode
+tidak dapat konteks git sama sekali).
+
+**Fix:**
+- `src/core/gh.ts` (BARU): helper gh CLI — `ghAvailable`, `ghAuthStatus`, `ghUser`,
+  `ghRepoList`, `ghIssueList`, `ghPrList`, `ghIssueCreate`, `ghPrCreate`, `runGhSub`,
+  `ghIdentityText`, `ghProfileContext` (login + 5 repo terakhir, cache 60s).
+- `tool-registry.ts`: tool `gh` (group exec) — SUB: auth_status | user | repo_list |
+  issue_list | pr_list | issue_create | pr_create; TARGET/TITLE/BODY opsional.
+- `plan.ts`: parse `ACTION: gh` (SUB wajib; TITLE/BODY/TARGET opsional).
+- `run-task.ts`: handler `gh` — read langsung; write (issue_create, pr_create) lewat
+  `askApproval(..., { forceAsk: true })`.
+- `git-context.ts`: `ghLogin` di info + baris `GitHub: @login (gh CLI login)` di prompt.
+- `run-casual.js`: `ghProfileContext()` di-inject ke CASUAL_SYSTEM (username + repo
+  terakhir) — "akun github ku apa?" dijawab dari data.
+- `agents.js`: `gh` masuk whitelist researcher + coder.
+
+**Verifikasi live:** `ghUser()` → `Kian1904` (kiann); profile → 5 repo terakhir;
+`formatGitContext()` → `GitHub: @Kian1904 (gh CLI login)`.
+`tests/test-gh-tool-m110.mjs` 24 pass; suite 2474 pass, 0 fail | 159 file; tsc 0.

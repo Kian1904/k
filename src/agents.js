@@ -33,7 +33,7 @@ export const AGENTS = {
 Kamu READ-ONLY — DILARANG mengubah file, menjalankan command, atau menyentuh MCP.
 Kalau task butuh edit/bash, itu bukan tugasmu: selesai dengan SUMMARY yang menjelaskan temuan
 risetmu, jangan memaksakan aksi di luar kapasitasmu.`,
-    actions: ['read', 'list_dir', 'glob', 'grep', 'web_search', 'web_fetch', 'todo', 'ask_user', 'chat', 'remember'],
+    actions: ['read', 'list_dir', 'glob', 'grep', 'web_search', 'web_fetch', 'gh', 'todo', 'ask_user', 'chat', 'remember'],
     mcpTools: [],      // tanpa MCP
     maxLoops: 12,
     search: true,
@@ -51,7 +51,7 @@ selesaikan bagian yang bisa kamu kerjakan, lalu SUMMARY jelaskan asumsi yang kam
 Utamakan edit yang benar dan verifikasi lewat bash sebelum bilang done.
 Buat hitung/olah data pakai ACTION: python (atau node kalau python ga cocok) — jangan
 paksa bash buat aritmatika; hasil WAJIB di-print.`,
-    actions: ['read', 'list_dir', 'glob', 'grep', 'edit', 'write', 'append', 'mkdir', 'bash', 'python', 'node', 'mcp_call', 'todo', 'ask_user', 'chat', 'remember', 'delegate', 'make_tool'],
+    actions: ['read', 'list_dir', 'glob', 'grep', 'edit', 'write', 'append', 'mkdir', 'bash', 'python', 'node', 'mcp_call', 'gh', 'todo', 'ask_user', 'chat', 'remember', 'delegate', 'make_tool'],
     mcpTools: null,    // semua MCP tool
     maxLoops: 25,
     search: false,

@@ -23,7 +23,7 @@ export type PlanActionName =
   | 'list_dir' | 'remember' | 'mcp_call' | 'web_search' | 'web_fetch'
   | 'chat' | 'delete' | 'rename' | 'move' | 'delegate'
   | 'python' | 'node' | 'glob' | 'grep' | 'todo' | 'ask_user'
-  | 'make_tool';
+  | 'make_tool' | 'gh';
 
 /**
  * Satu langkah hasil parse balasan LLM. Field opsional karena isinya
@@ -64,6 +64,10 @@ export interface PlanStep {
   options?: string[];
   /** M92 — plugin tool: argumen generik hasil parse field KEY: VALUE. */
   args?: Record<string, string>;
+  /** M110 — gh: subcommand + field opsional. */
+  sub?: string;
+  title?: string;
+  body?: string;
 }
 
 /**
@@ -441,6 +445,21 @@ Kerjakan task tersebut sekarang — langsung pilih ACTION yang paling logis.`;
     if (pathMatch && pathMatch[1].trim()) step.path = pathMatch[1].trim();
     const incMatch = raw.match(/INCLUDE:\s*(.*)/);
     if (incMatch && incMatch[1].trim()) step.include = incMatch[1].trim();
+    return step;
+  }
+
+  // M110 — action gh: GitHub CLI (read-only + write lewat approval).
+  if (action === 'gh') {
+    const subMatch = raw.match(/SUB:\s*([a-z_]+)/i);
+    if (!subMatch || !subMatch[1].trim()) throw stepError('ACTION gh tapi tidak ada SUB.\n', raw);
+    const sub = subMatch[1].trim().toLowerCase();
+    const targetMatch = raw.match(/TARGET:\s*(.*)/);
+    const titleMatch = raw.match(/TITLE:\s*(.*)/);
+    const bodyMatch = raw.match(/BODY:\s*([\s\S]*?)(?:\n[A-Z_]{3,}:|$)/);
+    const step: PlanStep = { action, reasoning, sub };
+    if (targetMatch && targetMatch[1].trim()) step.target = targetMatch[1].trim();
+    if (titleMatch && titleMatch[1].trim()) step.title = titleMatch[1].trim();
+    if (bodyMatch && bodyMatch[1].trim()) step.body = bodyMatch[1].trim();
     return step;
   }
 

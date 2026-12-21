@@ -186,6 +186,21 @@ PATH: <opsional: file atau direktori, default .>
 INCLUDE: <opsional: filter file, contoh: *.ts>`,
   },
   {
+    name: 'gh',
+    summary: 'GitHub CLI: auth_status | user | repo_list | issue_list | pr_list | issue_create | pr_create',
+    group: 'exec',
+    format: `Format GitHub CLI (gh):
+REASONING: <alasan singkat>
+ACTION: gh
+SUB: <auth_status | user | repo_list | issue_list | pr_list | issue_create | pr_create>
+TARGET: <opsional: owner/repo atau nomor; kosongkan buat repo ini>
+TITLE: <opsional, wajib utk issue_create / pr_create>
+BODY: <opsional, isi issue/PR>
+
+Baca (read-only): auth_status, user, repo_list, issue_list, pr_list.
+Nulis (issue_create, pr_create) minta approval dulu.`,
+  },
+  {
     name: 'done',
     summary: 'Selesai — wajib SUMMARY',
     group: 'meta',

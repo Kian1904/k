@@ -1150,6 +1150,36 @@ export async function runTask(
       continue;
     }
 
+    // --- GH (M110) — GitHub CLI: read-only + write lewat approval ---
+    if (step.action === 'gh') {
+      const sub = String(step.sub || '').toLowerCase();
+      const { GH_WRITE_SUBS, runGhSub } = await import('./core/gh.ts');
+      actionIndicator('gh', sub);
+      const isWrite = (GH_WRITE_SUBS as string[]).includes(sub);
+      if (isWrite) {
+        const ghApproval = await askApproval(`gh ${sub}`, { forceAsk: true });
+        if (!ghApproval.approved) {
+          print('rejected', `gh ${sub} dibatalkan user.`);
+          pushHistory({ action: 'gh', target: step.target, approved: false });
+          continue;
+        }
+      }
+      const ghRes = runGhSub(sub, { target: step.target, title: step.title, body: step.body });
+      if (ghRes.ok) {
+        print('gh', ghRes.out || '(ok, tanpa output)');
+        pushHistory({ action: 'gh', target: step.target, approved: true, verified: true, output: ghRes.out });
+        consecutiveFailures = 0;
+      } else {
+        print('error', ghRes.error || 'gh gagal');
+        pushHistory({ action: 'gh', target: step.target, approved: true, verified: false, error: ghRes.error || 'gh gagal' });
+        consecutiveFailures++;
+      }
+      if (threadId) {
+        logStep({ threadId, role: 'assistant', content: `gh ${sub}: ${ghRes.ok ? ghRes.out : ghRes.error}`, actionType: 'gh', reasoning: step.reasoning, approved: true });
+      }
+      continue;
+    }
+
     // --- PLUGIN TOOL (M92) ---
     const pluginTool = getPlugin(step.action as string);
     if (pluginTool) {

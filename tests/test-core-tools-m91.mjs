@@ -35,7 +35,7 @@ const parse = (raw) => planStep(async () => raw, { instruction: 'x', fileSnapsho
 
 try {
   // ── 1. registry ────────────────────────────────────────────────────────────
-  check('registry punya 24 tool (23 action + done)', listTools().length === 24);
+  check('registry punya 25 tool (24 action + done)', listTools().length === 25);
   check('4 tool baru ada: glob, grep, todo, ask_user',
     ['glob', 'grep', 'todo', 'ask_user'].every((n) => toolNames().includes(n)));
 

@@ -29,6 +29,7 @@ interface GitRepoInfo {
   recentCommits: { hash: string; msg: string }[];
   hasGh: boolean;
   ghAuth: boolean;
+  ghLogin: string | null;
   hasCredentialHelper: boolean;
 }
 
@@ -80,8 +81,16 @@ export function getRepoInfo(cwd?: string): GitRepoInfo | null {
     const out = git(['config', '--global', 'credential.helper'], root);
     return out !== null && out.length > 0;
   })();
+  // M110: identitas GitHub (username) — biar "akun github ku apa?" dijawab
+  // dari data, bukan "gak tau".
+  const ghLogin = ghAuth ? (() => {
+    try {
+      const out = execFileSync('gh', ['api', 'user', '--jq', '.login'], { cwd: root, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
+      return String(out || '').trim() || null;
+    } catch { return null; }
+  })() : null;
 
-  const info: GitRepoInfo = { branch, remote, remoteUrl: remote, dirty, commitCount, recentCommits, hasGh, ghAuth, hasCredentialHelper };
+  const info: GitRepoInfo = { branch, remote, remoteUrl: remote, dirty, commitCount, recentCommits, hasGh, ghAuth, ghLogin, hasCredentialHelper };
   _cached = { cwd: root, text: JSON.stringify(info), ts: now };
   return info;
 }
@@ -97,6 +106,8 @@ export function formatGitContext(cwd?: string): string | null {
   const remoteLabel = info.remote ? info.remote : '(no remote)';
   const dirtyLabel = info.dirty > 0 ? ` | Dirty: ${info.dirty} file` : '';
   lines.push(`Branch: ${info.branch} | Remote: ${remoteLabel}${dirtyLabel}`);
+  if (info.ghLogin) lines.push(`GitHub: @${info.ghLogin} (gh CLI login)`);
+  else if (info.hasGh) lines.push(`GitHub CLI: terinstall${info.ghAuth ? ' & login' : ', belum login (gh auth login --web)'}`);
 
   if (info.recentCommits.length > 0) {
     lines.push(`Recent: ${info.recentCommits.map((c) => `${c.hash} "${c.msg.slice(0, 60)}"`).join(', ')}`);

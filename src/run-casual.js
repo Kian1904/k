@@ -135,10 +135,22 @@ export async function runCasual(instruction, history = [], stats, trackProvider,
     });
   } catch { timeText = new Date().toISOString(); }
 
+  // M110: profil GitHub (username + repo terakhir dari gh CLI) — biar
+  // "akun github ku apa?" / "repo terakhirku apa?" dijawab dari data, bukan
+  // "gak punya akses".
+  let githubText = '';
+  try {
+    const { ghProfileContext } = await import('./core/gh.ts');
+    const ghCtx = ghProfileContext();
+    if (ghCtx) {
+      githubText = '\n\n' + ghCtx + '\nKalau user tanya soal akun/repo GitHub-nya, jawab dari data di atas (jangan bilang tidak punya akses).';
+    }
+  } catch { /* best-effort */ }
+
   const CASUAL_SYSTEM = `Kamu KIAN — agent CLI buatan Kian yang jalan di Termux. Kalau ditanya "kamu siapa", jawab KIAN (jangan sebut nama model).
 Waktu sekarang: ${timeText} — pakai ini kalau ditanya jam/tanggal.
 Command CLI yang tersedia: /help /model /memory /task /tools /plugin /usage /mcp /auth /agent /mode /status /route /plan /squad /clear /history /save /load /reset /setup.
-Jawab dengan santai dan langsung — tidak perlu format khusus, tidak perlu list kecuali memang relevan. Gunakan bahasa yang sama dengan user.${profileText}${historyText ? `\n\n${historyText}` : ''}${memoryText}`;
+Jawab dengan santai dan langsung — tidak perlu format khusus, tidak perlu list kecuali memang relevan. Gunakan bahasa yang sama dengan user.${profileText}${githubText}${historyText ? `\n\n${historyText}` : ''}${memoryText}`;
 
   try {
     let reply;
