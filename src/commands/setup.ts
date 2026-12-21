@@ -16,6 +16,7 @@ import {
 import { runOnboarding } from '../core/onboarding.ts';
 import { isGitRepo, getRepoInfo } from '../core/git-context.ts';
 
+
 export async function handleSetup(arg?: string): Promise<void> {
   const parts = (arg ?? '').split(/\s+/).filter(Boolean);
   const sub = parts[0] ?? '';
@@ -81,7 +82,7 @@ export async function handleSetup(arg?: string): Promise<void> {
         print('info', '  $ gh auth login --web');
         // M110 fix: jangan spawn gh auth login kalau bukan TTY — dia nunggu
         // device flow sampai 120 dtk dan bikin REPL macet.
-        if (!process.stdin.isTTY) {
+        if (!globalThis.process.stdin.isTTY) {
           print('info', 'Mode non-interaktif — login harus dijalankan manual di terminal.');
         } else {
           try {

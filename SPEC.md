@@ -3077,3 +3077,38 @@ semua hijau; suite 2507 pass, 0 fail | 161 file; tsc 0.
 **Verifikasi box:** suite 2502 pass, 1 fail (test #4, sudah difix); command /help.. /exit
 semua jalan kecuali di atas; action write/append/edit/bash/python/node/mcp_call jalan;
 gh butuh login (env), web_search butuh key (env), delegate butuh CLI agent (env).
+
+### M110 — Konsistensi permukaan command (/connect → /mcp)
+
+**Temuan tes live di box kian-build:** rename `/connect` → `/mcp` cuma kena
+sebagian. Sisa yang masih nyangkut:
+
+- `src/commands/connect.ts` masih ada, `handleConnect` masih di-import repl.js,
+  `/connect` masih diterima sebagai alias.
+- `/help` masih mencantumkan `/connect` (dan `/rollback` + `/replan` gak
+  disebut walau udah jalan).
+- `SLASH_COMMANDS` di `ui.js` hardcoded 8 command dari era lama → completer TAB
+  buta ke `/mcp`, `/task`, `/tools`, dst.
+- TAB completion TUI di `Shell.tsx` punya list hardcoded sendiri (masih
+  `/connect`), padahal `COMMANDS` sudah di-import di file itu.
+- `resolveCatalog()` membuang field `authType`/`requiresKey`/`envKeyVar` →
+  `/mcp catalog` nampilin semua entry sebagai "(key)", termasuk DeepWiki yang
+  no-auth dan Vercel yang OAuth.
+- `trends` tidak ditandai `requiresKey` walau deskripsinya bilang Bearer key wajib.
+
+**Fix:**
+- `src/commands/mcp.ts` (ganti nama dari connect.ts): subcommand lengkap
+  `list | catalog | add <id|url> | info | remove | toggle | key`, `authLabel()`
+  jujur (no auth / key opsional / wajib key / oauth_device), alias
+  `handleConnect` dipertahankan buat kompatibilitas.
+- repl.js: import `handleMcp`, alias `/connect` dibuang, help list di-update
+  (+ /rollback, /replan).
+- `ui.js`: `SLASH_COMMANDS` diturunkan dari `COMMANDS` (command-registry.js) —
+  satu sumber kebenaran, tidak bisa drift lagi.
+- `Shell.tsx`: TAB completion pakai `COMMANDS.map(c => c.name)`.
+- `mcp/catalog/index.js`: `resolveCatalog()` sekarang meneruskan metadata auth.
+- `mcp/catalog/trends.js`: `requiresKey: true`.
+
+**Tes baru:** `tests/test-command-surface-m110.mjs` (29 assert) — ngunci supaya
+`/connect` gak balik, registry tetap urut abjad, SLASH_COMMANDS = registry,
+completer jalan, dan metadata auth catalog tidak hilang.

@@ -48,8 +48,12 @@ export function evidenceForContract(history: EvidenceHistoryItem[] = [], contrac
   const hasGhEvidence = verified.some(h => h.action === 'gh');
   const hasMcpEvidence = verified.some(h => h.action === 'mcp_call');
   const hasSearchToolEvidence = verified.some(h => ['grep', 'glob'].includes(h.action as string));
-  const hasRealEvidence = hasEditVerified || hasBashOk || hasWebEvidence || hasReadBack
-    || hasGhEvidence || hasMcpEvidence || hasSearchToolEvidence;
+  // M110: python/node/todo/ask_user/remember/make_tool/rename/move/delete juga
+  // aksi nyata yang verified — dulu gak dihitung, jadi task yang cuma jalanin
+  // python atau rename dianggap "belum terbukti" → done ditolak → loop.
+  const hasExecCodeEvidence = verified.some(h => ['python', 'node'].includes(h.action as string));
+  const hasRealEvidence = verified.length > 0 || hasEditVerified || hasBashOk || hasWebEvidence || hasReadBack
+    || hasGhEvidence || hasMcpEvidence || hasSearchToolEvidence || hasExecCodeEvidence;
   const hasAnyFailure = failed.length > 0;
 
   const results: EvidenceResult[] = [];

@@ -30,10 +30,10 @@ export const CATALOG = [
 
 /**
  * Resolve URL + apiKey dari env, lalu buang entry yang URL-nya kosong.
- * Dipakai `/connect catalog` buat daftar connector yang BENERAN bisa dipakai
+ * Dipakai `/mcp catalog` buat daftar connector yang BENERAN bisa dipakai
  * di environment ini (bukan nampilin entry yang env-nya belum diisi).
  *
- * @returns {{ id: string, name: string, url: string, apiKey: string|null, description: string }[]}
+ * @returns {{ id: string, name: string, url: string, apiKey: string|null, description: string, authType?: string, requiresKey?: boolean, envKeyVar?: string }[]}
  */
 export function resolveCatalog(env = process.env) {
   const out = [];
@@ -51,6 +51,11 @@ export function resolveCatalog(env = process.env) {
       url,
       apiKey,
       description: entry.description,
+      // M110 fix: field ini dulu DIBUANG di sini, jadi /mcp catalog gak bisa
+      // bedain no-auth / key opsional / wajib key dan semuanya tampil "(key)".
+      ...(entry.authType ? { authType: entry.authType } : {}),
+      ...(entry.requiresKey ? { requiresKey: true } : {}),
+      ...(entry.envKeyVar ? { envKeyVar: entry.envKeyVar } : {}),
     });
   }
   return out;

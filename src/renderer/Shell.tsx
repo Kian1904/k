@@ -255,7 +255,9 @@ export function Shell({
     if (key.backspace || key.delete) { setInput((v) => v.slice(0, -1)); return; }
     if (key.tab) {
       if (input.startsWith('/')) {
-        const cmds = ['/help', '/exit', '/model', '/usage', '/auth', '/connect', '/rollback', '/route', '/squad', '/clear'];
+        // M110 fix: TAB completion ambil dari command-registry.js (sumber tunggal),
+        // bukan list hardcoded 10 command yang masih nyebut /connect.
+        const cmds = COMMANDS.map((c) => c.name);
         const match = cmds.find((c) => c.startsWith(input) && c !== input);
         if (match) setInput(match);
       }

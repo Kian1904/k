@@ -43,8 +43,8 @@ const prevKey = process.env.MCP_INSTABOX_API_KEY;
 process.env.HOME = TMP_HOME;
 process.env.MCP_INSTABOX_API_KEY = 'ibk_e2e_key';
 try {
-  const { handleConnect } = await import('../src/commands/connect.ts');
-  const changed = await handleConnect('add catalog instabox');
+  const { handleMcp } = await import('../src/commands/mcp.ts');
+  const changed = await handleMcp('add catalog instabox');
   check('/mcp add catalog instabox → state berubah', changed === true);
   const file = path.join(TMP_HOME, '.kian_data', 'connections.json');
   check('connections.json dibuat', fs.existsSync(file));
@@ -53,7 +53,7 @@ try {
   check('koneksi Instabox tersimpan (url + active)', conn?.url === 'https://api.instabox.sh/mcp' && conn?.active === true);
   check('koneksi Instabox bawa apiKey dari env', conn?.apiKey === 'ibk_e2e_key', String(conn?.apiKey));
 
-  const changed2 = await handleConnect('add catalog instabox');
+  const changed2 = await handleMcp('add catalog instabox');
   check('add dua kali → false (udah ditambahkan)', changed2 === false);
 } finally {
   process.env.HOME = prevHome;

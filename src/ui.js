@@ -252,16 +252,14 @@ export function banner(version, model, agentCount, toolCount) {
 
 export var PROMPT = '  \u2502 > ';
 
-export var SLASH_COMMANDS = [
-  { cmd: '/squad',    desc: 'rencana squad → review → eksekusi' },
-  { cmd: '/exit',     desc: "keluar dari K'" },
-  { cmd: '/mode',     desc: 'mode approval: safe | wellwell | yolo' },
-  { cmd: '/route',    desc: 'auto-routing ke squad: on | off | test <task>' },
-  { cmd: '/rollback', desc: 'restore file ke snapshot sebelumnya' },
-  { cmd: '/model',    desc: 'switch atau lihat model aktif' },
-  { cmd: '/usage',    desc: 'statistik sesi ini' },
-  { cmd: '/connect',  desc: 'kelola MCP plugin connector' },
-];
+// M110 fix: dulu daftar ini hardcoded 8 command dan gak pernah ikut
+// command-registry.js (28 command) — completer TAB jadi buta ke /mcp, /task,
+// /tools, dst. Sekarang sumbernya tunggal: COMMANDS di command-registry.js.
+import { COMMANDS } from './command-registry.js';
+
+export var SLASH_COMMANDS = COMMANDS.map(function(c) {
+  return { cmd: c.name, desc: c.desc };
+});
 
 export function completer(line) {
   var cmds = SLASH_COMMANDS.map(function(c) { return c.cmd; });

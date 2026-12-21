@@ -19,7 +19,7 @@ import { handleMemory } from './commands/memory.ts';
 import { handleTools } from './commands/tools.ts';
 import { createMemoryAutoSync } from './core/memory-auto-sync.ts';
 import { handleUsage } from './commands/usage.ts';
-import { handleConnect } from './commands/connect.ts';
+import { handleMcp } from './commands/mcp.ts';
 import { handleAuth } from './commands/auth.ts'; // BARU
 import { handleTask } from './commands/task.ts'; // M99
 import { isDangerous } from './approval.ts';
@@ -478,9 +478,9 @@ async function startREPL() {
       await handleTask(arg);
       continue;
     }
-    if (instruction.toLowerCase().startsWith('/mcp') || instruction.toLowerCase().startsWith('/connect')) {
+    if (instruction.toLowerCase().startsWith('/mcp')) {
       const arg = instruction.split(' ').slice(1).join(' ').trim();
-      const changed = await handleConnect(arg);
+      const changed = await handleMcp(arg);
       if (changed) {
         try {
           const { discoverToolsWithStatus } = await import('../mcp/client.js');
@@ -672,7 +672,7 @@ async function startREPL() {
         { cmd: '/plugin', desc: 'Plugin tool: list | reload | enable | disable | mode' },
         { cmd: '/usage', desc: 'Statistik penggunaan sesi ini' },
         { cmd: '/task', desc: 'Task journal: list | show <id>' },
-        { cmd: '/connect', desc: 'Kelola koneksi MCP: /mcp [list | add | info]' },
+        { cmd: '/mcp', desc: 'Kelola koneksi MCP: list | catalog | add | info | remove | toggle | key' },
         { cmd: '/resume', desc: 'Lanjutkan task yang belum selesai (dari journal)' },
         { cmd: '/retry', desc: 'Ulangi instruksi terakhir' },
         { cmd: '/stop', desc: 'Hentikan task di langkah berikutnya' },
@@ -689,7 +689,9 @@ async function startREPL() {
         { cmd: '/history', desc: 'Lihat riwayat percakapan di sesi ini' },
         { cmd: '/save', desc: 'Simpan percakapan saat ini dengan judul' },
         { cmd: '/load', desc: 'Muat percakapan lama dari database' },
-        { cmd: '/reset', desc: 'Reset sesi ke kondisi awal (buat thread baru)' }
+        { cmd: '/reset', desc: 'Reset sesi ke kondisi awal (buat thread baru)' },
+        { cmd: '/rollback', desc: 'Restore file ke snapshot sebelumnya' },
+        { cmd: '/replan', desc: 'Susun ulang rencana buat instruksi terakhir' }
       ];
       commands.forEach(c => {
         printBlock(`${c.cmd.padEnd(12)} — ${c.desc}`, 2);

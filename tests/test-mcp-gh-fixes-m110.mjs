@@ -105,19 +105,19 @@ const check = (l, c, x = '') => c ? (pass++, console.log(`  PASS ${l}`)) : (fail
   const prevHome = process.env.HOME;
   process.env.HOME = TMP;
   try {
-    const { handleConnect } = await import('../src/commands/connect.ts');
-    const changed = await handleConnect('add exa');
+    const { handleMcp } = await import('../src/commands/mcp.ts');
+    const changed = await handleMcp('add exa');
     check('/mcp add exa → berhasil (dari catalog)', changed === true);
     const store = JSON.parse(fs.readFileSync(path.join(TMP, '.kian_data', 'connections.json'), 'utf8'));
     check('exa tersimpan di connections.json', store.connections.some(c => c.url.includes('mcp.exa.ai')));
 
-    const again = await handleConnect('add exa');
+    const again = await handleMcp('add exa');
     check('/mcp add exa dua kali → false', again === false);
 
-    const bad = await handleConnect('add ngawur');
+    const bad = await handleMcp('add ngawur');
     check('/mcp add ngawur → false', bad === false);
 
-    const custom = await handleConnect('add https://contoh.test/mcp');
+    const custom = await handleMcp('add https://contoh.test/mcp');
     check('/mcp add <url> tetap jalan', custom === true);
   } finally {
     process.env.HOME = prevHome;

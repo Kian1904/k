@@ -2,7 +2,7 @@ export default {
   id: 'vercel',
   name: 'Vercel',
   url: 'https://mcp.vercel.com/',
-  description: 'Deploy, manage projects, baca runtime logs, query Web Analytics langsung dari agent. OAuth device flow — jalankan `npx vercel login --mcp` atau `/setup vercel` di KIAN.',
+  description: 'Deploy, manage projects, baca runtime logs, query Web Analytics langsung dari agent. OAuth device flow — jalankan `npx vercel login --mcp` atau `/setup vercel` di k.',
   envUrlVar: 'VERCEL_MCP_URL',
   // Auth: OAuth device flow (external — vercel login --mcp)
   authType: 'oauth_device',
