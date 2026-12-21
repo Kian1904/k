@@ -11,12 +11,33 @@
  */
 import ktools from './ktools.js';
 import instabox from './instabox.js';
+import context7 from './context7.js';
+import deepwiki from './deepwiki.js';
+import gitmcp from './gitmcp.js';
+import cloudflareDocs from './cloudflare-docs.js';
+import msLearn from './ms-learn.js';
+import huggingface from './huggingface.js';
+import exa from './exa.js';
+import edgeonePages from './edgeone-pages.js';
+import github from './github.js';
+import neon from './neon.js';
+import astroDocs from './astro-docs.js';
 
 /** @type {Array} */
 export const CATALOG = [
   ktools,
   instabox, // M89 — Instabox MCP (Streamable HTTP; key dari env MCP_INSTABOX_API_KEY)
-  /* tambah connector lain di sini */
+  context7, // M110 — Context7 docs library (no auth)
+  deepwiki, // M110 — DeepWiki repo Q&A (no auth)
+  gitmcp,   // M110 — GitMCP instant repo docs (no auth)
+  cloudflareDocs, // M110 — Cloudflare Docs (no auth)
+  msLearn,  // M110 — Microsoft Learn (no auth)
+  huggingface, // M110 — Hugging Face Hub (no auth optional key)
+  exa,      // M110 — Exa search (key opsional)
+  edgeonePages, // M110 — EdgeOne Pages deploy (no auth)
+  github,   // M110 — GitHub API (butuh PAT)
+  neon,     // M110 — Neon Postgres (butuh API key)
+  astroDocs, // M110 — Astro Docs (no auth)
 ];
 
 /**
