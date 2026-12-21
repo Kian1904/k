@@ -114,10 +114,29 @@ export async function handleConnect(arg?: string): Promise<boolean> {
       return true;
     }
 
+    // M110 fix: /mcp add <id> (tebakan paling wajar) — cocokkan dulu ke id
+    // katalog sebelum dianggap URL. Dulu `/mcp add exa` ditolak.
+    if (rest[0] !== 'catalog') {
+      const tryId = rest[0].trim().toLowerCase();
+      const catAll = resolveCat();
+      const byId = catAll.find(c => c.id.toLowerCase() === tryId);
+      if (byId) {
+        const knownNames = new Set(listConn().map(c => c.name));
+        if (knownNames.has(byId.name)) {
+          print('warn', `"${byId.name}" udah ditambahkan.`);
+          return false;
+        }
+        const conn = addConn({ name: byId.name, url: byId.url, active: true, apiKey: byId.apiKey || undefined });
+        print('connect', `${conn.name} ditambahkan dari catalog (${conn.url}).`);
+        return true;
+      }
+    }
+
     // /mcp add <url>
     const url = rest[0];
     if (!/^https?:\/\//i.test(url)) {
-      print('warn', `Harus URL (http/https): "${url}"`);
+      print('warn', `"${url}" bukan id katalog dan bukan URL.`);
+      print('info', 'pakai /mcp add catalog <id> atau /mcp add https://...');
       return false;
     }
     const known = resolveCat().find(c => c.url === url);

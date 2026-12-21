@@ -56,24 +56,37 @@ export async function handleSetup(arg?: string): Promise<void> {
     const root = getRepoInfo()?.remote ? process.cwd() : undefined;
     const hasGh = (() => {
       try {
-        return execFileSync('gh', ['--version'], { encoding: 'utf8', timeout: 3000, stdio: 'ignore' }).includes('gh');
+        // M110 fix: stdio:'ignore' bikin hasilnya null → .includes() throw →
+        // selalu dianggap gh tidak terinstall. Pakai pipe utk stdout.
+        return execFileSync('gh', ['--version'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).includes('gh');
       } catch { return false; }
     })();
 
     if (hasGh) {
-      print('info', 'Jalankan `gh auth login --web` di terminal lo:');
-      print('info', '  1. Kode device akan muncul di sini');
-      print('info', '  2. Buka https://github.com/login/device');
-      print('info', '  3. Masukin kode, login GitHub, selesai');
-      print('warn', 'Stdin mungkin ga bisa interaktif di sini. Buka terminal baru:');
-      print('info', '  $ gh auth login --web');
+      // Cek sudah login atau belum (gh auth status → exit 0 kalau login)
+      let loggedIn = false;
       try {
-        execFileSync('gh', ['auth', 'login', '--web'], { stdio: 'inherit', timeout: 120_000 });
-        print('model', 'GitHub login berhasil!');
-      } catch (err) {
-        print('warn', `Ga bisa jalanin gh auth di sini (${(err as Error).message}).`);
-        print('info', 'Buka terminal manual dan jalan: gh auth login --web');
-        print('info', 'Terus: git config --global credential.helper store');
+        execFileSync('gh', ['auth', 'status'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] });
+        loggedIn = true;
+      } catch { loggedIn = false; }
+      if (loggedIn) {
+        print('info', 'GitHub CLI terinstall dan sudah login.');
+        print('info', 'Tes: git push origin HEAD');
+      } else {
+        print('info', 'Jalankan `gh auth login --web` di terminal lo:');
+        print('info', '  1. Kode device akan muncul di sini');
+        print('info', '  2. Buka https://github.com/login/device');
+        print('info', '  3. Masukin kode, login GitHub, selesai');
+        print('warn', 'Stdin mungkin ga bisa interaktif di sini. Buka terminal baru:');
+        print('info', '  $ gh auth login --web');
+        try {
+          execFileSync('gh', ['auth', 'login', '--web'], { stdio: 'inherit', timeout: 120_000 });
+          print('model', 'GitHub login berhasil!');
+        } catch (err) {
+          print('warn', `Ga bisa jalanin gh auth di sini (${(err as Error).message}).`);
+          print('info', 'Buka terminal manual dan jalan: gh auth login --web');
+          print('info', 'Terus: git config --global credential.helper store');
+        }
       }
     } else {
       print('info', 'gh (GitHub CLI) gak terinstall. Alternatif:');

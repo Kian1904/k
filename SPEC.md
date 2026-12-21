@@ -2939,3 +2939,26 @@ Ditambah pushLine per baris = setState per baris = puluhan repaint berturut-turu
   `endStream` flush antrean dulu biar urutan gak ketuker; `clear()` buang antrean.
 
 **Verifikasi:** `tests/test-tui-flicker-m110.mjs` 22 pass; suite 2436 pass, 0 fail | 157 file; tsc 0.
+
+### M110 — Fix 3 bug dari tes live 21 Des (gh detect, SSE hold-open, /mcp add <id>)
+
+1. **Deteksi gh selalu gagal** — `execFileSync('gh', ['--version'], { stdio: 'ignore' })` balikin
+   `null` → `.includes()` throw → catch → dianggap tidak terinstall. Diperbaiki di
+   `src/commands/setup.ts` + `src/core/git-context.ts` (stdio `['ignore','pipe','ignore']`).
+   Bonus: `git-context.ts` dulu cek `git auth status` (perintah git, bukan gh) → sekarang
+   `gh auth status`. `/setup github` juga cek login sebelum minta `gh auth login --web`.
+
+2. **MCP client timeout ke SSE yang menahan stream** — `parseMcpResponse` dulu `await res.text()`
+   (nunggu stream tutup). Sekarang `readSseJsonRpc`: baca `res.body.getReader()` per chunk,
+   parse event SSE, berhenti begitu dapat JSON-RPC dengan id cocok, `reader.cancel()`.
+   Plus `mcpNotify(url, 'notifications/initialized')` setelah `initialize` (spec MCP).
+   `discoverToolsWithStatus()` → `{ tools, statuses: [{name,url,ok,count,error}] }`;
+   `discoverTools()` tetap ada (wrapper). repl mencetak `✓/✗ <name>: ...` per koneksi.
+
+3. **`/mcp add <id>` ditolak** — `connect.ts` handler `add` sekarang cek id katalog dulu
+   sebelum validasi URL; `/mcp add exa` = `/mcp add catalog exa`. Pesan error nyebut
+   dua bentuk yang benar.
+
+**Verifikasi live (Termux, 21 Des):** DeepWiki + Firecrawl 2.7 dtk total, 3+3 tools
+(`ask_wiki_question`, `firecrawl_scrape`, …); `getRepoInfo().hasGh === true` (gh 2.107.0).
+`tests/test-mcp-gh-fixes-m110.mjs` 14 pass; suite 2450 pass, 0 fail | 158 file; tsc 0.

@@ -63,12 +63,19 @@ export function getRepoInfo(cwd?: string): GitRepoInfo | null {
   const commitCount = commitCountRaw ? Number(commitCountRaw) || 0 : 0;
 
   // Auth check
-  const hasGh = git(['--version'], root) !== null && (() => {
+  // M110 fix: stdio:'ignore' bikin execFileSync balikin null → .includes() throw
+  // → selalu disimpulkan gh tidak ada. Cek tanpa stdio ignore.
+  const hasGh = (() => {
     try {
-      return execFileSync('gh', ['--version'], { encoding: 'utf8', timeout: 3000, stdio: 'ignore' }).includes('gh');
+      return execFileSync('gh', ['--version'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).includes('gh');
     } catch { return false; }
   })();
-  const ghAuth = hasGh && git(['auth', 'status'], root, 5000)?.includes('Logged in') || false;
+  // M110 fix: dulu `git(['auth','status'])` — itu perintah git, bukan gh. Selalu false.
+  const ghAuth = hasGh && (() => {
+    try {
+      return execFileSync('gh', ['auth', 'status'], { cwd: root, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] }).includes('Logged in');
+    } catch { return false; }
+  })();
   const hasCredentialHelper = (() => {
     const out = git(['config', '--global', 'credential.helper'], root);
     return out !== null && out.length > 0;

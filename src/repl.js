@@ -171,7 +171,13 @@ async function startREPL() {
 
   let availableTools = [];
   try {
-    availableTools = await discoverTools();
+    // M110: pakai versi berstatus — error per koneksi disebut, bukan "0 tool".
+    const { discoverToolsWithStatus } = await import('../mcp/client.js');
+    const disc = await discoverToolsWithStatus();
+    availableTools = disc.tools;
+    for (const st of disc.statuses) {
+      if (!st.ok) print('mcp_init', `✗ ${st.name}: ${st.error}`);
+    }
   } catch (err) {
     print('mcp_init', `Gagal discover tools: ${err.message}`);
   }
@@ -470,7 +476,13 @@ async function startREPL() {
       const changed = await handleConnect(arg);
       if (changed) {
         try {
-          availableTools = await discoverTools();
+          const { discoverToolsWithStatus } = await import('../mcp/client.js');
+          const disc = await discoverToolsWithStatus();
+          availableTools = disc.tools;
+          for (const st of disc.statuses) {
+            if (st.ok) print('mcp_init', `✓ ${st.name}: ${st.count} tools`);
+            else print('mcp_init', `✗ ${st.name}: ${st.error}`);
+          }
           print('mcp_init', `${availableTools.length} tool aktif: ${availableTools.map(t => t.name).join(', ') || '(tidak ada)'}`);
         } catch (err) {
           print('mcp_init', `Gagal rediscover: ${err.message}`);
