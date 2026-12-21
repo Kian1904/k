@@ -101,7 +101,7 @@ async function main() {
       },
     })
   );
-  assert.ok(out.includes('kian'), 'brand hilang');
+  assert.ok(out.includes('k ['), 'brand hilang');
   assert.ok(out.includes('claude-sonnet-4'), 'model hilang');
   assert.ok(out.includes('41%'), 'ctx hilang');
   assert.ok(out.includes('YOLO'), 'mode hilang');

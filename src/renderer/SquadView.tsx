@@ -15,13 +15,13 @@ export function SquadView({ state }: { state: SquadState | undefined }): ReactEl
   if (!state || !Array.isArray(state.agents)) {
     return (
       <Box paddingX={1}>
-        <Text color="yellow">KIAN \u00B7 menyiapkan squad...</Text>
+        <Text color="yellow">k \u00B7 menyiapkan squad...</Text>
       </Box>
     );
   }
   return (
     <Box flexDirection="column" borderStyle="round" borderColor="cyan" paddingX={1}>
-      <Text bold color="cyan">{`KIAN  \u00B7  ${state.task || '-'}`}</Text>
+      <Text bold color="cyan">{`k  \u00B7  ${state.task || '-'}`}</Text>
       <Text>{`Wave ${state.currentWave || '-'}  \u00B7  Evidence ${state.evidence || 0}`}</Text>
       {state.agents.map((agent) => (
         <Text key={String(agent.id)} color={COLOR[agent.status] || 'white'}>

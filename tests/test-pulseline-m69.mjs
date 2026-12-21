@@ -72,7 +72,7 @@ async function main() {
       }),
       { waitMs: 60 }
     );
-    assert.ok(out.includes('kian'), 'brand hilang');
+    assert.ok(out.includes(' k · '), 'brand hilang');
     assert.ok(out.includes('xkiro/deepseek-v4'), 'model hilang');
     assert.ok(out.includes('~/KIANNNN'), 'cwd harus dipendekkan ~');
     assert.ok(out.includes('YOLO'), 'mode hilang');

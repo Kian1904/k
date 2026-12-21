@@ -28,7 +28,7 @@ export const COMMANDS = [
   { name: '/stop', desc: 'hentikan task' },
   { name: '/task', desc: 'task journal: list | show <id>' },
   { name: '/tools', desc: 'daftar tool agent (tool registry)' },
-  { name: '/update', desc: 'git pull update KIAN dari repo' },
+  { name: '/update', desc: 'git pull update k dari repo' },
   { name: '/usage', desc: 'statistik sesi' },
 ];
 

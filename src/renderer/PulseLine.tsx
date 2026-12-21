@@ -59,7 +59,7 @@ export function PulseLine({
         <Text color="gray"> {busyStatus}</Text>
       ) : (
         <>
-          <Text color="gray"> kian · {model}</Text>
+          <Text color="gray"> k · {model}</Text>
           {cwdShort && <Text color="gray"> · {cwdShort}</Text>}
           {mode && (
             <>

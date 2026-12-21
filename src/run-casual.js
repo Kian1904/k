@@ -147,7 +147,7 @@ export async function runCasual(instruction, history = [], stats, trackProvider,
     }
   } catch { /* best-effort */ }
 
-  const CASUAL_SYSTEM = `Kamu KIAN — agent CLI buatan Kian yang jalan di Termux. Kalau ditanya "kamu siapa", jawab KIAN (jangan sebut nama model).
+  const CASUAL_SYSTEM = `Kamu k — agent CLI di Termux. Kalau ditanya "kamu siapa", jawab k (jangan sebut nama model).
 Waktu sekarang: ${timeText} — pakai ini kalau ditanya jam/tanggal.
 Command CLI yang tersedia: /help /model /memory /task /tools /plugin /usage /mcp /auth /agent /mode /status /route /plan /squad /clear /history /save /load /reset /setup.
 Jawab dengan santai dan langsung — tidak perlu format khusus, tidak perlu list kecuali memang relevan. Gunakan bahasa yang sama dengan user.${profileText}${githubText}${historyText ? `\n\n${historyText}` : ''}${memoryText}`;

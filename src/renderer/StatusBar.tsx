@@ -57,7 +57,7 @@ export function StatusBar({ state }: { state: StatusBarState }): React.ReactElem
   return (
     <Box flexDirection="column" borderTop>
       <Text>
-        <Text color="cyan">kian</Text>
+        <Text color="cyan">k</Text>
         <Text color="gray"> [</Text>
         <Text color="green">{state.model}</Text>
         <Text color="gray">] </Text>

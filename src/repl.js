@@ -238,7 +238,7 @@ async function startREPL() {
   if (shell) shell.api.setState({ thread: threadId });
   updateCtxIndicator(threadId);
 
-  printSystemMessage(`KIAN aktif — /help buat daftar command.`);
+  printSystemMessage(`k aktif — /help buat daftar command.`);
 
   // M110: auto-resume — deteksi journal non-terminal, tanya user.
   // Hanya di sesi TTY interaktif (test/pipe gak boleh nyangkut nunggu input),
@@ -367,7 +367,7 @@ async function startREPL() {
       try {
         const out = execSync('cd ~/k && git pull origin master 2>&1', { encoding: 'utf8', timeout: 30000 });
         print('update', out.trim().split('\n').pop() || 'sudah terbaru.');
-        print('info', 'Restart KIAN untuk menerapkan update.');
+        print('info', 'Restart k untuk menerapkan update.');
       } catch (err) {
         print('error', `Gagal update: ${err.message}`);
       }
@@ -661,7 +661,7 @@ async function startREPL() {
       print('info', 'Daftar perintah yang tersedia:');
       const commands = [
         { cmd: '/help', desc: 'Tampilkan bantuan ini' },
-        { cmd: '/exit', desc: 'Keluar dari KIAN' },
+        { cmd: '/exit', desc: 'Keluar dari k' },
         { cmd: '/model', desc: 'Lihat atau ganti model AI' },
         { cmd: '/memory', desc: 'Memory graph: status | list <q> | show <id> | evolve | sync' },
         { cmd: '/tools', desc: 'Daftar action agent (tool registry)' },
@@ -673,7 +673,7 @@ async function startREPL() {
         { cmd: '/retry', desc: 'Ulangi instruksi terakhir' },
         { cmd: '/stop', desc: 'Hentikan task di langkah berikutnya' },
         { cmd: '/setup', desc: 'Config sync + login github/vercel' },
-        { cmd: '/update', desc: 'Update KIAN dari repo (git pull)' },
+        { cmd: '/update', desc: 'Update k dari repo (git pull)' },
         { cmd: '/auth', desc: 'Kelola autentikasi & registrasi provider AI (BARU)' },
         { cmd: '/agent', desc: 'Pilih agent ber-role (researcher/coder/reviewer)' },
         { cmd: '/mode', desc: 'Mode approval: safe | wellwell | yolo' },
@@ -898,7 +898,7 @@ async function startREPL() {
       const newThreadId = createThread();
       print('info', `Thread #${newThreadId} dibuat untuk sesi ini.`);
       threadId = newThreadId;
-      printSystemMessage(`KIAN aktif — /help buat daftar command.`);
+      printSystemMessage(`k aktif — /help buat daftar command.`);
       continue;
     }
 
@@ -1001,7 +1001,7 @@ async function startREPL() {
         shell.api.endStream();
       } else {
         process.stdout.write(`> ${instruction}\n`);
-        process.stdout.write(`KIAN: ${response}\n`);
+        process.stdout.write(`k: ${response}\n`);
       }
       updateCtxIndicator(threadId);
     }
@@ -1016,7 +1016,7 @@ async function startREPL() {
         shell.api.endStream();
       } else {
         process.stdout.write(`> ${instruction}\n`);
-        process.stdout.write(`KIAN: ${response}\n`);
+        process.stdout.write(`k: ${response}\n`);
       }
       const cont = await ask('  Mau lanjut eksekusi task? (y/n): ');
       if (cont.trim().toLowerCase() === 'y') {

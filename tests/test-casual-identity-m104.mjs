@@ -18,7 +18,7 @@ const check = (l, c, x = '') => c ? (pass++, console.log(`  PASS ${l}`)) : (fail
 // ── 1. source: prompt casual ───────────────────────────────────────────────
 {
   const src = fs.readFileSync(path.join(ROOT, 'src', 'run-casual.js'), 'utf8');
-  check('casual: identitas KIAN', src.includes('Kamu KIAN — agent CLI buatan Kian'));
+  check('casual: identitas k', src.includes('Kamu k — agent CLI di Termux'));
   check('casual: larangan sebut nama model', src.includes('jangan sebut nama model'));
   check('casual: waktu sekarang diinjeksi', src.includes('Waktu sekarang: ${timeText}'));
   check('casual: daftar command CLI', src.includes('Command CLI yang tersedia:') && src.includes('/help') && src.includes('/memory') && src.includes('/task'));
