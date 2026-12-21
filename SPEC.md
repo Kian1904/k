@@ -2923,3 +2923,19 @@ sendiri CLI-nya dan TUI "gak ada efek apa-apa".
   terakhir), `/replan` (susun ulang rencana), `/stop` (sinyal stop). `/help` diupdate.
 
 **Verifikasi:** `tests/test-auto-resume-m110.mjs` 34 pass; suite 2424 pass, 0 fail | 157 file; tsc 0.
+
+### M110 — TUI anti-flicker #2: output panjang / box tinggi
+
+**Penyebab (dari screenshot):** box MainContent ikut memanjang sepanjang output (grep
+puluhan baris) → Ink nulis ulang seluruh box tiap repaint → kedap-kedip di Termux.
+Ditambah pushLine per baris = setState per baris = puluhan repaint berturut-turut.
+
+**Fix:**
+- `MainContent.tsx`: `maxRows` + `maxCols` props; `estimateRows()` (wrap estimate) dan
+  `sliceToRows()` — ambil item TERBARU sampai tinggi terminal penuh, sisanya ditandai
+  `… N item di atas (ketik /history buat lihat semua)`. minHeight 6 → 4.
+- `Shell.tsx`: kirim `maxRows={termHeight - 11}` + `maxCols={termWidth - 6}`;
+  `pushLine` dibatch (`lineQueue`, flush 16ms) — bukan setState per baris;
+  `endStream` flush antrean dulu biar urutan gak ketuker; `clear()` buang antrean.
+
+**Verifikasi:** `tests/test-tui-flicker-m110.mjs` 22 pass; suite 2436 pass, 0 fail | 157 file; tsc 0.

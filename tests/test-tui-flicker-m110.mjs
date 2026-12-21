@@ -19,6 +19,10 @@ const check = (l, c, x = '') => c ? (pass++, console.log(`  PASS ${l}`)) : (fail
   check('shell: flush terjadwal (bukan per token)', src.includes('if (streamTimer.current) return'));
   check('shell: clearTimeout di endStream', src.includes('clearTimeout(streamTimer.current)'));
   check('shell: cleanup unmount', src.includes('clearTimeout(streamTimer.current)') && src.includes('apiRef.current = null;'));
+  check('shell: batch pushLine', src.includes('lineQueue'));
+  check('shell: flush line 16ms', src.includes('}, 16);'));
+  check('shell: kirim maxRows ke MainContent', src.includes('maxRows={termHeight'));
+  check('shell: kirim maxCols ke MainContent', src.includes('maxCols={Math.max(30, termWidth - 6)}'));
 }
 
 {
@@ -36,6 +40,21 @@ const check = (l, c, x = '') => c ? (pass++, console.log(`  PASS ${l}`)) : (fail
 {
   const src = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'MainContent.tsx'), 'utf8');
   check('main: React.memo', src.includes('React.memo(function MainContent'));
+  check('main: export estimateRows', src.includes('export function estimateRows'));
+  check('main: export sliceToRows', src.includes('export function sliceToRows'));
+  check('main: penanda item di atas', src.includes('item di atas'));
+}
+
+// ── sliceToRows: fungsional ────────────────────────────────────────────────
+{
+  const { estimateRows, sliceToRows } = await import('../src/renderer/MainContent.tsx');
+  check('estimateRows: 100 char @40 = 3 baris', estimateRows('x'.repeat(100), 40) === 3, String(estimateRows('x'.repeat(100), 40)));
+  check('estimateRows: multiline', estimateRows('a\nb\nc', 40) === 3);
+  const lines = Array.from({ length: 30 }, (_, i) => ({ id: i, kind: 'info', text: `baris ${i}` }));
+  const s = sliceToRows(lines, 10, 40);
+  check('sliceToRows: batasi ke maxRows', s.visible.length <= 6, String(s.visible.length));
+  check('sliceToRows: ambil dari terbaru', s.visible[s.visible.length - 1].text === 'baris 29');
+  check('sliceToRows: hidden dihitung', s.hidden === 30 - s.visible.length, String(s.hidden));
 }
 
 console.log(`\n=== HASIL: ${pass} pass, ${fail} fail ===`);

@@ -62,21 +62,32 @@ export function Shell({
   // (di Termux = kedap-kedip). Batch dulu, flush tiap ~60ms.
   const streamTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const STREAM_FLUSH_MS = 60;
+  // M110: batch pushLine — output panjang (grep 60 baris) dulu = 60 setState
+  // berturut-turut = 60 repaint. Sekarang ditampung, flush 16ms sekali.
+  const lineQueue = useRef<Array<ShellLine>>([]);
+  const lineTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const numBuf = useRef<{ buf: string; at: number }>({ buf: '', at: 0 });
 
   // Expose API ke caller (repl.js)
   useEffect(() => {
     apiRef.current = {
       pushLine(line) {
-        setState((s) => {
-          const lines = [...s.lines, { ...line, id: nextId.current++ }];
-          return { ...s, lines: lines.length > MAX_LINES ? lines.slice(-MAX_LINES) : lines };
-        });
+        lineQueue.current.push({ ...line, id: nextId.current++ });
+        if (lineTimer.current) return;
+        lineTimer.current = setTimeout(() => {
+          lineTimer.current = null;
+          const batch = lineQueue.current.splice(0);
+          if (batch.length === 0) return;
+          setState((s) => {
+            const lines = [...s.lines, ...batch];
+            return { ...s, lines: lines.length > MAX_LINES ? lines.slice(-MAX_LINES) : lines };
+          });
+        }, 16);
       },
       setState(patch) { setState((s) => ({ ...s, ...patch })); },
       setBusy(busy) { setState((s) => ({ ...s, busy })); },
       setStatus(status) { setState((s) => ({ ...s, status })); },
-      clear() { setState((s) => ({ ...s, lines: [] })); },
+      clear() { lineQueue.current = []; setState((s) => ({ ...s, lines: [] })); },
       pushTrace(step) {
         setState((s) => {
           const stepFull: TraceStep = { ...step, id: traceId.current++ };
@@ -103,11 +114,15 @@ export function Shell({
           clearTimeout(streamTimer.current);
           streamTimer.current = null;
         }
+        // M110: flush antrean line dulu biar urutan output gak ketuker.
+        if (lineTimer.current) { clearTimeout(lineTimer.current); lineTimer.current = null; }
+        const pendingLines = lineQueue.current.splice(0);
         const text = streamBuf.current;
         streamBuf.current = '';
         setState((s) => {
-          if (!text) return { ...s, streaming: null };
-          const lines = [...s.lines, { id: nextId.current++, kind: 'assistant' as const, text }];
+          const base = pendingLines.length ? [...s.lines, ...pendingLines] : s.lines;
+          if (!text) return { ...s, streaming: null, lines: base.length > MAX_LINES ? base.slice(-MAX_LINES) : base };
+          const lines = [...base, { id: nextId.current++, kind: 'assistant' as const, text }];
           return { ...s, streaming: null, lines: lines.length > MAX_LINES ? lines.slice(-MAX_LINES) : lines };
         });
       },
@@ -123,6 +138,7 @@ export function Shell({
     };
     return () => {
       if (streamTimer.current) { clearTimeout(streamTimer.current); streamTimer.current = null; }
+      if (lineTimer.current) { clearTimeout(lineTimer.current); lineTimer.current = null; }
       apiRef.current = null;
     };
   }, [apiRef]);
@@ -265,7 +281,13 @@ export function Shell({
     />
   ) : (
     <>
-      <MainContent lines={state.lines} streaming={state.streaming} traceSteps={state.traceSteps} />
+      <MainContent
+        lines={state.lines}
+        streaming={state.streaming}
+        traceSteps={state.traceSteps}
+        maxRows={termHeight ? Math.max(4, termHeight - 11) : undefined}
+        maxCols={Math.max(30, termWidth - 6)}
+      />
       <CommandPalette items={paletteItems} index={paletteIndex} />
       <InputPrompt
         input={input}
