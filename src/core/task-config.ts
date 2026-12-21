@@ -3,7 +3,10 @@ import { composeAgentPrompt, filterToolsForAgent } from '../agents.js';
 import { createTaskBudget, type TaskBudget } from '../task-budget.ts';
 import { renderContract, type TaskContract } from '../task-contract.ts';
 
-const DEFAULT_MAX_LOOPS = 25;
+// M110: batas loop DIHAPUS — agent kerja sampai selesai. Compact context
+// (compactHistory + shrinkHistory) yang jaga biar ga kebablasan.
+// MAX_LOOPS env / agent.maxLoops tetap dihormati kalau diset eksplisit.
+const DEFAULT_MAX_LOOPS = Number.POSITIVE_INFINITY;
 
 /**
  * Bentuk AgentConfig. `agents.js` masih JS (registry agent = config, bukan
@@ -50,7 +53,13 @@ export function createTaskRuntimeConfig({
   contract = { goal: '', constraints: [], acceptance: [], risk: 'low', instruction: '' },
   env = process.env,
 }: TaskRuntimeConfigInput = {}): TaskRuntimeConfig {
-  const maxLoops = (agentConfig && agentConfig.maxLoops) || Number.parseInt(env.MAX_LOOPS as string, 10) || DEFAULT_MAX_LOOPS;
+  const envLoops = Number.parseInt(String(env.MAX_LOOPS ?? ''), 10);
+  const agentLoops = agentConfig && typeof agentConfig.maxLoops === 'number' && agentConfig.maxLoops > 0
+    ? agentConfig.maxLoops
+    : NaN;
+  const maxLoops = Number.isFinite(agentLoops)
+    ? agentLoops
+    : (Number.isFinite(envLoops) && envLoops > 0 ? envLoops : DEFAULT_MAX_LOOPS);
   // `agents.js` masih JS → cast di titik panggil, bukan menyebar `any`.
   const toolsForAgent = agentConfig
     ? (filterToolsForAgent as (tools: unknown[], allow: string[] | null) => unknown[])(availableTools, agentConfig.mcpTools)

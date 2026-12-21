@@ -14,7 +14,7 @@ import { toolNames } from './core/tool-registry.ts';
  * @property {string} persona      - system prompt spesifik role ini (TANPA blok format)
  * @property {string[]} actions    - aksi yang DIIZINKAN (subset dari parser plan.js)
  * @property {string[]|null} mcpTools - [] = tanpa MCP, null = semua MCP tool, ['a','b'] = whitelist
- * @property {number} maxLoops     - batas langkah ReAct untuk agent ini
+ * @property {number} [maxLoops]  - opsional: batas langkah ReAct (default: tanpa batas)
  * @property {boolean} search      - apakah agent ini boleh web_search (aturan SEARCH_RULES ikut)
  * @property {Object} environment  - runtime/path/env contract yang harus dipreflight
  */
@@ -35,7 +35,6 @@ Kalau task butuh edit/bash, itu bukan tugasmu: selesai dengan SUMMARY yang menje
 risetmu, jangan memaksakan aksi di luar kapasitasmu.`,
     actions: ['read', 'list_dir', 'glob', 'grep', 'web_search', 'web_fetch', 'gh', 'todo', 'ask_user', 'chat', 'remember'],
     mcpTools: [],      // tanpa MCP
-    maxLoops: 12,
     search: true,
     environment: { commands: [], env: [], paths: { read: ['.'], write: [] }, capabilities: ['web.search', 'web.fetch', 'filesystem.read'], network: true },
   },
@@ -53,7 +52,6 @@ Buat hitung/olah data pakai ACTION: python (atau node kalau python ga cocok) —
 paksa bash buat aritmatika; hasil WAJIB di-print.`,
     actions: ['read', 'list_dir', 'glob', 'grep', 'edit', 'write', 'append', 'mkdir', 'bash', 'python', 'node', 'mcp_call', 'gh', 'todo', 'ask_user', 'chat', 'remember', 'delegate', 'make_tool'],
     mcpTools: null,    // semua MCP tool
-    maxLoops: 25,
     search: false,
     environment: { commands: [{ name: 'node', required: true }], env: [], paths: { read: ['.'], write: ['src', 'tests'] }, capabilities: ['filesystem.read', 'filesystem.write', 'shell.test'], network: false },
   },
@@ -69,7 +67,6 @@ FINDINGS diurutkan: BLOCKER > WARNING > NIT. Tiap temuan sertakan path file dan 
 Selesai dengan SUMMARY berisi daftar temuan, atau "tidak ada temuan signifikan".`,
     actions: ['read', 'list_dir', 'glob', 'grep', 'bash', 'todo', 'ask_user', 'chat'],
     mcpTools: [],      // tanpa MCP
-    maxLoops: 12,
     search: false,
     environment: { commands: [{ name: 'node', required: true }], env: [], paths: { read: ['.'], write: [] }, capabilities: ['filesystem.read', 'shell.test'], network: false },
   },
@@ -105,8 +102,9 @@ export function validateAgent(agent) {
   if (!(agent.mcpTools === null || Array.isArray(agent.mcpTools))) {
     problems.push('mcpTools harus null (semua) atau array');
   }
-  if (!Number.isInteger(agent.maxLoops) || agent.maxLoops < 1) {
-    problems.push('maxLoops harus integer >= 1');
+  // M110: maxLoops opsional — tanpa maxLoops = agent kerja sampai selesai.
+  if (agent.maxLoops !== undefined && (!Number.isInteger(agent.maxLoops) || agent.maxLoops < 1)) {
+    problems.push('maxLoops harus integer >= 1 (atau kosongkan = tanpa batas)');
   }
   return problems;
 }

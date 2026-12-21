@@ -543,7 +543,7 @@ async function startREPL() {
         try {
           const agent = setActiveAgent(arg.toLowerCase());
           print('info', `Agent aktif: ${agent.name} ${agent.label} — ${agent.description}`);
-          print('info', `Aksi diizinkan: ${agent.actions.join(', ')} | maxLoops: ${agent.maxLoops}`);
+          print('info', `Aksi diizinkan: ${agent.actions.join(', ')} | maxLoops: ${agent.maxLoops ?? 'tanpa batas'}`);
         } catch (err) {
           print('warn', err.message);
         }

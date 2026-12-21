@@ -224,6 +224,35 @@ export function compactHistory(history, opts = {}) {
 }
 
 /**
+ * M110 — compact in-memory history: entry LAMA yang isinya gede (isi file
+ * hasil read, listing direktori, summary web) dipangkas jadi placeholder.
+ * action/verified/target/error TETAP — evidence gate & journal masih butuh.
+ *
+ * Dipanggil berkala di loop task (tanpa batas loop, history bisa panjang).
+ * @param {Array} history
+ * @param {object} [opts]
+ * @returns {number} jumlah field yang dipangkas
+ */
+export function shrinkHistory(history, opts = {}) {
+  const { keepRecent = 30, maxFieldChars = 300 } = opts;
+  if (!Array.isArray(history) || history.length <= keepRecent) return 0;
+  const cut = history.length - keepRecent;
+  let changed = 0;
+  const BIG_FIELDS = ['content', 'new_content', 'listing', 'summary', 'reply'];
+  for (let i = 0; i < cut; i++) {
+    const h = history[i];
+    if (!h || typeof h !== 'object') continue;
+    for (const k of BIG_FIELDS) {
+      const v = h[k];
+      if (typeof v !== 'string' || v.length <= maxFieldChars) continue;
+      h[k] = `${v.slice(0, maxFieldChars)}… [diringkas ${v.length - maxFieldChars} char]`;
+      changed++;
+    }
+  }
+  return changed;
+}
+
+/**
  * Estimasi jumlah token dari teks (kasar: char/4).
  * @param {string} text
  * @returns {number}

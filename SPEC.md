@@ -2986,3 +2986,27 @@ tidak dapat konteks git sama sekali).
 **Verifikasi live:** `ghUser()` → `Kian1904` (kiann); profile → 5 repo terakhir;
 `formatGitContext()` → `GitHub: @Kian1904 (gh CLI login)`.
 `tests/test-gh-tool-m110.mjs` 24 pass; suite 2474 pass, 0 fail | 159 file; tsc 0.
+
+### M110 — Batas loop dihapus (agent kerja tanpa batas) + compact context
+
+**Keputusan:** `maxLoops` bukan lagi batas keras. Agent bebas bekerja sampai `done` /
+`/stop` / recovery engine menghentikan. Yang menjaga biar gak kebablasan:
+compact context (`compactHistory` di prompt + `shrinkHistory` in-memory) dan guard
+"loop buntu".
+
+**Perubahan:**
+- `task-config.ts`: `DEFAULT_MAX_LOOPS = Infinity`; `MAX_LOOPS` env / `agent.maxLoops`
+  tetap dihormati kalau diset eksplisit.
+- `agents.js`: `maxLoops` dihapus dari researcher/coder/reviewer; `validateAgent`
+  boleh tanpa maxLoops.
+- `run-task.ts`: loop `for (i=1; i<=maxLoops; i++)` jalan tanpa batas (Infinity);
+  header step jadi `LANGKAH 12` (tanpa `/ Infinity`); `shrinkHistory()` tiap 10 langkah
+  (keep 30 terbaru, field besar >300 char dipangkas, action/verified utuh);
+  guard **stuck loop**: action identik berturut-turut 5× (sig = action+target+command+
+  tool+sub+offset+limit+question+pattern+title+todos) → berhenti dengan laporan
+  "Task BELUM selesai: action ... diulang 5x berturut-turut tanpa progres".
+- `context-compaction.js`: `shrinkHistory(history, {keepRecent=30, maxFieldChars=300})`.
+- `repl.js`: `/agent` nampilin `maxLoops: tanpa batas` kalau kosong.
+
+**Verifikasi:** `tests/test-unlimited-loop-m110.mjs` 17 pass; suite 2491 pass, 0 fail |
+160 file; tsc 0.

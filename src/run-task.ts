@@ -160,6 +160,13 @@ export async function runTask(
     print('info', `Kontrak task: ${contract.acceptance.length} kriteria (risk: ${contract.risk})`);
   }
   let blockedCount = 0;
+  // M110: guard loop buntu (bukan batas loop) — action yang SAMA berturut-turut
+  // tanpa progres. Pengganti batas 25 langkah: agent bebas kerja selama
+  // action-nya beda/progres; kalau ngulang action identik 5x → berhenti.
+  let stuckSig = '';
+  let stuckCount = 0;
+  const STUCK_LIMIT = 5;
+  let loopStopReason: string | null = null;
   // M50: hitung kegagalan berturut-turut untuk kebijakan recovery.
   let consecutiveFailures = 0;
   // M101: hitung ACTION: chat beruntun tanpa aksi teknis — guard anti-loop.
@@ -173,6 +180,15 @@ export async function runTask(
   dbg('availableTools:', toolsForAgent?.map((t: any) => t.name) || []);
 
   for (let i = 1; i <= maxLoops; i++) {
+    // M110: tanpa batas loop → compact history in-memory berkala biar gak
+    // kebablasan (entry lama dipangkas; action/verified tetap utuh).
+    if (i > 1 && i % 10 === 0) {
+      try {
+        const { shrinkHistory } = await import('./context-compaction.js');
+        const shrank = shrinkHistory(history, { keepRecent: 30, maxFieldChars: 300 });
+        if (shrank > 0) dbg(`shrinkHistory: ${shrank} field dipangkas (langkah ${i})`);
+      } catch { /* best-effort */ }
+    }
     // M110: /stop → berhenti di langkah berikutnya (bukan di tengah aksi).
     if (_stopRequested) {
       _stopRequested = false;
@@ -217,6 +233,20 @@ export async function runTask(
     }
 
     let step = sr.step;
+    // M110: guard loop buntu — action identik berturut-turut tanpa progres.
+    {
+      const sig = JSON.stringify([
+        step.action, step.target || '', step.command || '', step.tool || '', step.sub || '',
+        step.offset ?? '', step.limit ?? '', step.question || '', step.pattern || '', step.title || '',
+        Array.isArray(step.todos) ? step.todos.map((t) => `${t.done ? 1 : 0}${t.text}`).join(';') : '',
+      ]);
+      if (sig === stuckSig) stuckCount++;
+      else { stuckSig = sig; stuckCount = 1; }
+      if (stuckCount >= STUCK_LIMIT) {
+        loopStopReason = `action "${step.action}" diulang ${stuckCount}x berturut-turut tanpa progres`;
+        break;
+      }
+    }
     // Guard praktis: kalau model mengulang web_search setelah dua pencarian,
     // jangan buang kuota dengan query identik. Ambil URL terbaik dari hasil yang
     // sudah ada dan fetch isinya. Ini fallback fleksibel, bukan kewajiban
@@ -394,7 +424,7 @@ export async function runTask(
     // Untuk semua action teknis — baru tampilkan header
     blank();
     sep();
-    print('step', `${i} / ${maxLoops}`);
+    print('step', Number.isFinite(maxLoops) ? `${i} / ${maxLoops}` : `${i}`);
     sep();
     print('provider', fallbackState.lastProvider);
     print('reasoning', step.reasoning);
@@ -1226,7 +1256,9 @@ export async function runTask(
     }
   }
 
-  print('stop', `Sampai batas ${maxLoops} langkah tanpa selesai.`);
+  print('stop', loopStopReason
+    ? `Task dihentikan: ${loopStopReason}.`
+    : (Number.isFinite(maxLoops) ? `Sampai batas ${maxLoops} langkah tanpa selesai.` : 'Loop berhenti tanpa selesai.'));
 
   // M47: batas langkah BUKAN keberhasilan. Kembalikan laporan eksplisit yang
   // menyebut kriteria belum terbukti, supaya pemanggil (REPL/Telegram/squad)
@@ -1238,7 +1270,11 @@ export async function runTask(
   );
   const verifiedCount = history.filter(h => h.verified === true).length;
   const report = [
-    `Task BELUM selesai: batas ${maxLoops} langkah tercapai tanpa memenuhi kontrak.`,
+    loopStopReason
+      ? `Task BELUM selesai: ${loopStopReason}.`
+      : (Number.isFinite(maxLoops)
+        ? `Task BELUM selesai: batas ${maxLoops} langkah tercapai tanpa memenuhi kontrak.`
+        : 'Task BELUM selesai: loop berhenti tanpa memenuhi kontrak.'),
     `Aksi terverifikasi: ${verifiedCount}.`,
     pendingCriteria.pending.length
       ? `Kriteria belum terbukti:\n${pendingCriteria.pending.map(t => `- ${t}`).join('\n')}`
@@ -1247,7 +1283,7 @@ export async function runTask(
   ].filter(Boolean).join('\n');
 
   printBlock(report);
-  journalLog({ type: 'status', status: TASK_STATUS.FAILED, reason: `loop limit ${maxLoops}`, pending: pendingCriteria.pending });
+  journalLog({ type: 'status', status: TASK_STATUS.FAILED, reason: loopStopReason ? `stuck loop: ${loopStopReason}` : `loop limit ${maxLoops}`, pending: pendingCriteria.pending });
   if (threadId) {
     logStep({ threadId, role: 'assistant', content: report, actionType: 'stop', reasoning: 'Loop limit reached', verified: false });
   } else {
@@ -1258,7 +1294,7 @@ export async function runTask(
     const { autoReflect } = await import('./core/memory-reflect.ts');
     autoReflect({
       instruction,
-      summary: `Task gagal: loop limit ${maxLoops} tercapai`,
+      summary: loopStopReason ? `Task gagal: ${loopStopReason}` : `Task gagal: loop limit ${maxLoops} tercapai`,
       steps: (history as Array<{ action?: string; target?: string; verified?: boolean }>)
         .filter((h) => h && h.action).slice(-12)
         .map((h) => ({ action: String(h.action), target: h.target, ok: h.verified !== false })),
