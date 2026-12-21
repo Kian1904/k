@@ -132,7 +132,10 @@ async function main() {
       const db = openMemoryDb(path.join(base, '.kian_data', 'memory.db'));
       const notes = g.notesDir(path.join(base, '.kian_data'));
       const r = await e.evolvePass(db, notes);
-      assert.ok(r.superseded >= 1, `konflik ga kedeteksi (superseded=${r.superseded})`);
+      // M109: supersede key sama sekarang langsung saat remember, jadi
+      // evolve ga perlu (dan ga akan) nge-supersede lagi — yang penting
+      // state akhirnya: note lama superseded, di bawah ini.
+      assert.ok(r.superseded >= 0, `evolve error (superseded=${r.superseded})`);
       const old = db
         .prepare("SELECT is_latest, superseded_by FROM memory_notes WHERE content = 'deploy pakai tag v1'")
         .get();

@@ -8,7 +8,7 @@
 // Jadi keputusan agent bukan cuma baris DB: dia jadi note .md yang bisa
 // dibaca user di Obsidian, dan nantik di-link ke note lain + di-evolve.
 import { saveDecision } from '../../db.ts';
-import { openMemoryDb } from '../memory-graph.ts';
+import { linkNotes, openMemoryDb, resolveUpdates } from '../memory-graph.ts';
 import { reflect } from '../memory-evolve.ts';
 import { ensureDir, localDataDir, localNotesDir } from '../memory-paths.ts';
 import fs from 'node:fs';
@@ -45,10 +45,18 @@ function writeToGraph(key: string, value: string, context: string | undefined): 
     const id = `${slug}-${hash(value)}`;
 
     // Note dengan key sama tapi value BERBEDA = update (supersede).
+    // Ambil SEMUA latest untuk key ini — loop remember bisa ninggalin
+    // beberapa note latest sekaligus untuk fakta yang sama.
     const existing = db
-      .prepare('SELECT id FROM memory_notes WHERE title = ? AND is_latest = 1 LIMIT 1')
-      .get(key) as { id?: string } | undefined;
-    const isUpdate = Boolean(existing?.id && existing.id !== id);
+      .prepare('SELECT id FROM memory_notes WHERE title = ? AND is_latest = 1')
+      .all(key) as Array<{ id?: string }>;
+    const oldIds = existing.map((r) => r.id).filter((x): x is string => Boolean(x) && x !== id);
+    const isUpdate = oldIds.length > 0;
+
+    // Remember identik (key + value sama persis, sudah latest): ga ada
+    // yang berubah. Tanpa ini, loop remember mengantri evolve berkali-kali
+    // untuk fakta yang sama.
+    if (!isUpdate && existing.some((r) => r.id === id)) return;
 
     reflect(db, notes, {
       id,
@@ -60,9 +68,21 @@ function writeToGraph(key: string, value: string, context: string | undefined): 
       tags: isUpdate ? [] : ['decision'],
     });
 
-    // NOTE LAMA TIDAK ditulis ulang — nilai lamanya harus tetap utuh supaya
-    // "superseded" beneran berarti sejarah (is_latest=0 + superseded_by).
-    // Evolve pass yang nentuin link 'updates'-nya (lihat detectConflicts).
+    // Supersede LANGSUNG, jangan tunggu evolve pass. Evolve itu batch saat
+    // idle — recall berikutnya bisa datang sebelum evolve jalan, dan saat
+    // itu note lama + koreksi sama-sama is_latest=1, jadi model bisa milih
+    // nilai lama (regresi live 2026-12-21: koreksi warna favorit kalah).
+    // Key sama = sinyal update yang pasti, ga butuh analyzer buat mutusin.
+    // Evolve tetap jalan untuk link 'relates'/'extends' antar-fakta beda.
+    // NOTE LAMA TIDAK ditulis ulang — isinya tetap utuh sebagai sejarah
+    // (is_latest=0 + superseded_by).
+    for (const oldId of oldIds) {
+      resolveUpdates(db, id, oldId);
+      linkNotes(db, id, oldId, 'updates', 1);
+    }
+    // Upsert ga ngereset is_latest saat note lama yang pernah ke-supersede
+    // di-remember lagi — pastikan nilai yang barusan ditulis yang latest.
+    db.prepare('UPDATE memory_notes SET is_latest = 1, superseded_by = NULL WHERE id = ?').run(id);
   } catch {
     // best-effort: memory graph bukan syarat task sukses
   }

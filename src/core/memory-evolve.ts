@@ -249,7 +249,7 @@ function findCandidates(db: DatabaseSync, note: MemoryNote, limit: number): Memo
       .filter((t) => t.length >= 3)
   );
   const rows = db
-    .prepare('SELECT * FROM memory_notes WHERE id != ? AND is_latest = 1')
+    .prepare('SELECT rowid, * FROM memory_notes WHERE id != ? AND is_latest = 1')
     .all(note.id) as Record<string, unknown>[];
 
   const scored = rows

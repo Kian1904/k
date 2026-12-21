@@ -152,7 +152,7 @@ export function upsertNote(
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(filePath, renderNoteFile({ ...note, type: noteType }), 'utf8');
 
-  const existing = db.prepare('SELECT * FROM memory_notes WHERE id = ?').get(note.id) as
+  const existing = db.prepare('SELECT rowid, * FROM memory_notes WHERE id = ?').get(note.id) as
     | (Record<string, unknown> | undefined)
     | undefined;
   const prevStrength = existing ? Number(existing.strength ?? 1) : 1;
@@ -227,7 +227,7 @@ export function renderNoteFile(note: {
 
 /** Ambil satu note. */
 export function getNote(db: DatabaseSync, id: string): MemoryNote | null {
-  const row = db.prepare('SELECT * FROM memory_notes WHERE id = ?').get(id) as
+  const row = db.prepare('SELECT rowid, * FROM memory_notes WHERE id = ?').get(id) as
     | Record<string, unknown>
     | undefined;
   if (!row) return null;
@@ -237,6 +237,8 @@ export function getNote(db: DatabaseSync, id: string): MemoryNote | null {
 function rowToNote(row: Record<string, unknown>): MemoryNote {
   return {
     id: String(row.id),
+    // seq butuh `SELECT rowid, *` — `SELECT *` ga ngembaliin rowid, jadi
+    // seq selalu 0 dan tie-break same-ms di evolve/retrieval ga pernah jalan.
     seq: Number(row.rowid ?? 0),
     path: String(row.path),
     title: String(row.title),
@@ -392,7 +394,7 @@ export function retrieveNotes(
     .filter((t) => t.length >= 3);
 
   const rows = db
-    .prepare("SELECT * FROM memory_notes WHERE is_latest = 1")
+    .prepare("SELECT rowid, * FROM memory_notes WHERE is_latest = 1")
     .all() as Record<string, unknown>[];
 
   const scored = rows.map((row) => {
@@ -408,10 +410,22 @@ export function retrieveNotes(
     }
     score += note.strength * 0.5;
     score += Math.min(note.retrieval_count, 10) * 0.1;
+    // Recency sebagai pengaman: note lama yang sering ke-recall makin kuat
+    // (retrieval_count), jadi tanpa ini koreksi baru bisa kalah ranking
+    // dari nilai lama yang belum ke-supersede. Bonus kecil (maks 0.3,
+    // meluruh ~30 hari) — cukup buat mecah seri, ga ngalahin keyword match.
+    const ageDays = daysSince(note.created_at);
+    if (Number.isFinite(ageDays)) score += 0.3 * Math.max(0, 1 - ageDays / 30);
     return { note, score };
   });
 
-  let best = scored.filter((s) => s.score > 0).sort((a, b) => b.score - a.score).slice(0, limit);
+  // Skor sama → yang lebih baru duluan (seq = urutan insert).
+  const byScoreThenNewest = (
+    a: { note: MemoryNote; score: number },
+    b: { note: MemoryNote; score: number },
+  ) => b.score - a.score || (b.note.seq ?? 0) - (a.note.seq ?? 0);
+
+  let best = scored.filter((s) => s.score > 0).sort(byScoreThenNewest).slice(0, limit);
 
   // 1-hop expansion: note yang ngelink ke hasil teratas ikut masuk.
   if (expand && best.length > 0) {
@@ -427,7 +441,7 @@ export function retrieveNotes(
         extra.push({ note: other, score: b.score * 0.5 * link.strength });
       }
     }
-    best = [...best, ...extra].sort((a, b) => b.score - a.score).slice(0, limit);
+    best = [...best, ...extra].sort(byScoreThenNewest).slice(0, limit);
   }
 
   // Catat akses (retrieval_count naik) — helps "grow".
