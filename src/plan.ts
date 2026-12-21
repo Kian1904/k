@@ -5,6 +5,7 @@ import { ensurePluginsLoaded, parsePluginArgs, isPluginAction } from './core/plu
 import { formatMcpToolsForPrompt, MCP_FIRST_RULE } from './core/mcp-tools.ts';
 import { parseTodoItems } from './core/todo-list.ts';
 import { compactHistory } from './context-compaction.js';
+import { formatGitContext } from './core/git-context.ts';
 
 const DEBUG = process.argv.includes('--debug');
 const dbg = (...args: unknown[]) => { if (DEBUG) console.log('[DEBUG:plan]', ...args); };
@@ -277,9 +278,11 @@ export async function planStep(askFn: AskFn, {
   // ACTION_FORMAT + parser ikut include tool plugin.
   await ensurePluginsLoaded();
   const systemPromptBase = getSystemPrompt();
+  const gitBlock = formatGitContext();
+  const gitSuffix = gitBlock ? `\n\n${gitBlock}` : '';
   const base = agentMd
-    ? `${systemPromptBase}\n\n## Project Instructions (AGENT.md)\n${agentMd}`
-    : systemPromptBase;
+    ? `${systemPromptBase}\n\n## Project Instructions (AGENT.md)\n${agentMd}${gitSuffix}`
+    : `${systemPromptBase}${gitSuffix}`;
   const systemPrompt = systemPromptOverride
     ? `${base}\n\n${systemPromptOverride}`
     : base;
