@@ -33,6 +33,11 @@ import { packetFromHistory, buildEvidenceFallback, compactResearchContext } from
 const DEBUG = process.argv.includes('--debug');
 const dbg = (...args: unknown[]) => { if (DEBUG) console.log('[DEBUG:task]', ...args); };
 
+// M110: sinyal stop dari /stop — dicek di awal tiap iterasi loop.
+let _stopRequested = false;
+export function requestStop(): void { _stopRequested = true; }
+export function clearStop(): void { _stopRequested = false; }
+
 /** Evidence mapping lives in src/core/evidence.ts. */
 import { evidenceForContract } from './core/evidence.ts';
 import { createTaskContext } from './core/task-context.ts';
@@ -104,6 +109,7 @@ export async function runTask(
   askUser?: (question: string, options?: string[]) => Promise<string>
 ): Promise<string> {
   discoverWorkspaceRoot(process.cwd(), { preferStart: true });
+  _stopRequested = false; // M110: reset sinyal stop tiap task baru
   if (stats) stats.tasks++;
   // Core task context owns history, contract, and journal persistence.
   const taskContext = createTaskContext({
@@ -167,6 +173,15 @@ export async function runTask(
   dbg('availableTools:', toolsForAgent?.map((t: any) => t.name) || []);
 
   for (let i = 1; i <= maxLoops; i++) {
+    // M110: /stop → berhenti di langkah berikutnya (bukan di tengah aksi).
+    if (_stopRequested) {
+      _stopRequested = false;
+      const stopMsg = 'Task dihentikan oleh user (/stop).';
+      print('stop', stopMsg);
+      journalLog({ type: 'status', status: TASK_STATUS.CANCELLED, reason: 'user stop' });
+      if (threadId) logStep({ threadId, role: 'assistant', content: stopMsg, actionType: 'stop', reasoning: 'user /stop', verified: false });
+      return stopMsg;
+    }
     const fileSnapshot = readFileSafe(lastTarget);
     dbg(`--- Loop ${i} ---`);
     dbg('fileSnapshot:', fileSnapshot.slice(0, 100) + (fileSnapshot.length > 100 ? '...' : ''));

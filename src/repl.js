@@ -49,6 +49,10 @@ let autoRoute = readEnv('AUTOROUTE') === '1';
 let shell = null;
 
 async function startREPL() {
+  // M110: tandai task yang jalan dari REPL interaktif — cuma ini yang layak
+  // di-auto-resume saat startup (journal dari test/telegram/web diabaikan).
+  process.env.KIAN_TASK_SOURCE = 'repl';
+
   // M68 tahap-4: tui.js ANSI-manual dihapus — ink shell satu-satunya TUI.
   // Fallback non-TTY = plain text, tanpa clear-screen manual.
 
@@ -240,7 +244,7 @@ async function startREPL() {
   try {
     const isInteractive = Boolean(process.stdout.isTTY) && readEnv('AUTO_RESUME') !== '0';
     if (isInteractive) {
-      const { listTaskFiles, taskSummaryFromJournal } = await import('./task-journal.ts');
+      const { listTaskFiles, taskSummaryFromJournal, readJournal } = await import('./task-journal.ts');
       const { planResume, buildResumeInstruction } = await import('./experimental/task-resume.js');
       const now = Date.now();
       const FRESH_MS = 6 * 60 * 60 * 1000;
@@ -251,6 +255,10 @@ async function startREPL() {
           const s = x.summary;
           if (!s || s.terminal) return false;
           if (s.actions < 1) return false;
+          // M110: cuma task dari REPL interaktif — journal test/telegram/web
+          // bikin prompt spam tiap startup.
+          const head = readJournal(x.file)[0];
+          if (head?.meta?.source !== 'repl') return false;
           const t = new Date(s.updatedAt || s.startedAt || 0).getTime();
           return Number.isFinite(t) && now - t <= FRESH_MS;
         })
@@ -645,7 +653,12 @@ async function startREPL() {
         { cmd: '/plugin', desc: 'Plugin tool: list | reload | enable | disable | mode' },
         { cmd: '/usage', desc: 'Statistik penggunaan sesi ini' },
         { cmd: '/task', desc: 'Task journal: list | show <id>' },
-        { cmd: '/connect', desc: 'Kelola koneksi MCP (plugin)' },
+        { cmd: '/connect', desc: 'Kelola koneksi MCP: /mcp [list | add | info]' },
+        { cmd: '/resume', desc: 'Lanjutkan task yang belum selesai (dari journal)' },
+        { cmd: '/retry', desc: 'Ulangi instruksi terakhir' },
+        { cmd: '/stop', desc: 'Hentikan task di langkah berikutnya' },
+        { cmd: '/setup', desc: 'Config sync + login github/vercel' },
+        { cmd: '/update', desc: 'Update KIAN dari repo (git pull)' },
         { cmd: '/auth', desc: 'Kelola autentikasi & registrasi provider AI (BARU)' },
         { cmd: '/agent', desc: 'Pilih agent ber-role (researcher/coder/reviewer)' },
         { cmd: '/mode', desc: 'Mode approval: safe | wellwell | yolo' },
@@ -871,6 +884,80 @@ async function startREPL() {
       print('info', `Thread #${newThreadId} dibuat untuk sesi ini.`);
       threadId = newThreadId;
       printSystemMessage(`KIANNNNN aktif. Mode percakapan dimulai.\nKetik pesan kamu atau gunakan /command.\nGunakan /help untuk daftar perintah.`);
+      continue;
+    }
+
+    // /resume — M110: lanjutkan task yang belum selesai (manual)
+    if (instruction.toLowerCase().startsWith('/resume')) {
+      const { listTaskFiles, taskSummaryFromJournal } = await import('./task-journal.ts');
+      const { planResume, buildResumeInstruction } = await import('./experimental/task-resume.js');
+      const pending = listTaskFiles()
+        .map(f => ({ file: f, summary: taskSummaryFromJournal(f) }))
+        .filter(x => x.summary && !x.summary.terminal && x.summary.actions >= 1)
+        .sort((a, b) => new Date(b.summary.updatedAt || 0).getTime() - new Date(a.summary.updatedAt || 0).getTime())
+        .slice(0, 5);
+      if (pending.length === 0) {
+        print('info', 'Tidak ada task yang bisa di-resume.');
+        continue;
+      }
+      print('info', 'Task belum selesai:');
+      pending.forEach((p, i) => printBlock(`${i + 1}. ${(p.summary.goal || '-').slice(0, 60)} — ${p.summary.actions} aksi (${p.summary.taskId})`, 2));
+      const pick = await ask('  Pilih nomor (kosongkan untuk batal): ');
+      const n = parseInt(pick, 10);
+      if (!n || n < 1 || n > pending.length) { print('info', 'Dibatalkan.'); continue; }
+      const planR = planResume(pending[n - 1].file);
+      if (!planR.canResume) { print('warn', planR.reason); continue; }
+      const resumeInstruction = buildResumeInstruction(planR);
+      logStep({ threadId, role: 'user', content: `[RESUME] ${planR.goal}` });
+      if (shell) shell.api.setBusy(true);
+      try {
+        await withBusy(() => runInstruction(resumeInstruction, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval, askUser));
+      } finally {
+        if (shell) shell.api.setBusy(false);
+        updateCtxIndicator(threadId);
+      }
+      continue;
+    }
+
+    // /retry — M110: ulangi instruksi terakhir di thread ini
+    if (instruction.toLowerCase().startsWith('/retry')) {
+      const recent = getRecentConversation(threadId, 30);
+      const lastUser = [...recent].reverse().find(h => h.role === 'user' && typeof h.content === 'string' && !h.content.startsWith('/'));
+      if (!lastUser) { print('warn', 'Belum ada instruksi user buat diulang.'); continue; }
+      print('info', `Mengulang: ${String(lastUser.content).slice(0, 80)}`);
+      if (shell) shell.api.setBusy(true);
+      try {
+        await withBusy(() => runInstruction(lastUser.content, agentMd, availableTools, threadId, stats, trackProvider, trackAction, isDangerous, askApproval, askUser));
+      } finally {
+        if (shell) shell.api.setBusy(false);
+        updateCtxIndicator(threadId);
+      }
+      continue;
+    }
+
+    // /replan — M110: susun ulang rencana buat instruksi terakhir
+    if (instruction.toLowerCase().startsWith('/replan')) {
+      const recent = getRecentConversation(threadId, 30);
+      const lastUser = [...recent].reverse().find(h => h.role === 'user' && typeof h.content === 'string' && !h.content.startsWith('/'));
+      if (!lastUser) { print('warn', 'Belum ada instruksi buat di-replan.'); continue; }
+      print('info', `Menyusun ulang rencana: ${String(lastUser.content).slice(0, 80)}`);
+      const p = await plan(lastUser.content, askWithFallback);
+      if (!p.ok) {
+        print('warn', 'Gagal membuat rencana valid:');
+        p.problems.forEach(pr => printBlock(`• ${pr}`, 2));
+        continue;
+      }
+      if (p.tasks.length === 0) { print('info', 'Task ini dianggap obrolan, bukan pekerjaan multi-agent.'); continue; }
+      print('info', `Rencana (${p.tasks.length} task, ${p.attempts}x percobaan):`);
+      p.tasks.forEach(t => printBlock(`[${t.id}] ${t.role}: ${t.brief}`, 2));
+      continue;
+    }
+
+    // /stop — M110: hentikan task yang sedang jalan di langkah berikutnya
+    if (instruction.toLowerCase() === '/stop') {
+      const { requestStop } = await import('./run-task.ts');
+      requestStop();
+      print('info', 'Sinyal stop dikirim — task berhenti di langkah berikutnya.');
       continue;
     }
 

@@ -68,6 +68,10 @@ export function createTaskContext({
           cwd,
           threadId: threadId ?? null,
           risk: contract.risk,
+          // M110: sumber task — 'repl' (interaktif, layak auto-resume) atau
+          // 'programmatic' (test/telegram/web). Tanpa ini, journal dari test
+          // suite bikin prompt auto-resume spam.
+          source: process.env.KIAN_TASK_SOURCE || 'programmatic',
         },
       });
     } catch {

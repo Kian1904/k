@@ -71,6 +71,12 @@ const { planResume, buildResumeInstruction, isResumable } = await import('../src
   check('repl: gate TTY interaktif', src.includes('process.stdout.isTTY'));
   check('repl: env AUTO_RESUME bisa matiin', src.includes("AUTO_RESUME"));
   check('repl: filter task terminal', src.includes('if (!s || s.terminal) return false'));
+  check('repl: filter source repl', src.includes("head?.meta?.source !== 'repl'"));
+  check('repl: handler /resume', src.includes("startsWith('/resume')"));
+  check('repl: handler /retry', src.includes("startsWith('/retry')"));
+  check('repl: handler /stop', src.includes("=== '/stop'"));
+  check('repl: handler /replan', src.includes("startsWith('/replan')"));
+  check('repl: tandai task REPL', src.includes("process.env.KIAN_TASK_SOURCE = 'repl'"));
   check('repl: filter freshness 6 jam', src.includes('FRESH_MS'));
   check('repl: wajib ada aksi', src.includes('s.actions < 1'));
   check('repl: tanya user sebelum resume', src.includes('Lanjutkan task ini?'));

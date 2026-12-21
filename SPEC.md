@@ -2908,3 +2908,18 @@ sendiri CLI-nya dan TUI "gak ada efek apa-apa".
 - `MainContent.tsx`: `React.memo` — tick spinner gak re-render history.
 
 **Verifikasi:** `tests/test-tui-flicker-m110.mjs` 10 pass; suite 2418 pass, 0 fail | 157 file; tsc 0.
+
+### M110 — Auto-resume spam fix + command handlers (/resume /retry /stop /replan)
+
+**Masalah (dari screenshot):** startup nanya auto-resume buat task test ("tugas edit",
+"review kode") dan `/retry` dijawab "Command tidak dikenal" walau ada di registry.
+
+**Fix:**
+- `task-context.ts`: journal `meta.source` = `process.env.KIAN_TASK_SOURCE || 'programmatic'`.
+- `repl.js`: set `KIAN_TASK_SOURCE='repl'` di startREPL; auto-resume filter
+  `head?.meta?.source === 'repl'` — journal test/telegram/web gak lagi bikin prompt.
+- `run-task.ts`: `requestStop()` + cek `_stopRequested` di awal loop → status CANCELLED.
+- `repl.js`: handler `/resume` (list pending + pick), `/retry` (ulang instruksi
+  terakhir), `/replan` (susun ulang rencana), `/stop` (sinyal stop). `/help` diupdate.
+
+**Verifikasi:** `tests/test-auto-resume-m110.mjs` 34 pass; suite 2424 pass, 0 fail | 157 file; tsc 0.
