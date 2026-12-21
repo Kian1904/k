@@ -357,21 +357,22 @@ export async function runTask(
 
     // --- CHAT (no step header, no ceremony) ---
     if (step.action === 'chat') {
-      actionIndicator('chat');
-      blank();
-      printBlock(step.reply);
-      blank();
+      chatOnlySteps++;
+      const hasTechnical = history.some((h: any) => h && h.action && !['chat', 'user_condition', 'note'].includes(h.action));
+      // M101 + M104: chat ke-2 tanpa aksi teknis = obrolan salah rute → stop,
+      // dan JANGAN print ulang reply-nya (dulu ke-print dua kali).
+      const repeat = chatOnlySteps >= 2 && !hasTechnical;
+      if (!repeat) {
+        actionIndicator('chat');
+        blank();
+        printBlock(step.reply);
+        blank();
+      }
       pushHistory(buildChatHistory(step.reply as string));
       if (threadId) {
         logStep({ threadId, role: 'assistant', content: step.reply, actionType: 'chat', reasoning: step.reasoning });
       }
-      // M101: guard anti-loop. Task yang dijawab ACTION: chat beruntun tanpa
-      // satu pun aksi teknis (mis. "apa kabar?" salah rute ke task) bakal
-      // chat → done ditolak kontrak → chat → ... sampai maxLoops. Ini obrolan:
-      // berhenti dan balikin reply-nya.
-      chatOnlySteps++;
-      const hasTechnical = history.some((h: any) => h && h.action && !['chat', 'user_condition', 'note'].includes(h.action));
-      if (chatOnlySteps >= 2 && !hasTechnical) return step.reply as string;
+      if (repeat) return step.reply as string;
       continue;
     }
 

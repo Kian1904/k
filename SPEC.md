@@ -549,6 +549,18 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   dijawab; `InputPrompt` nampilin input box (bukan spinner) saat `awaitingInput`.
 - Test: `tests/test-tui-approval-m103.mjs` — **11 pass, 0 fail**.
 
+**M104 — casual punya identitas KIAN + waktu + command; chat repeat ga dobel:**
+- **Bug "aneh"**: prompt casual generik ("Kamu asisten AI yang helpful…") tanpa
+  identitas → model kenari `solar-mini-4-5:free` kenalan pakai nama modelnya
+  sendiri ("Aku Solar Mini4.5") dan bilang ga punya daftar command/tool.
+- **Fix** (`src/run-casual.js`): `CASUAL_SYSTEM` sekarang bilang "Kamu KIAN —
+  agent CLI buatan Kian… (jangan sebut nama model)", inject waktu sekarang
+  (`toLocaleString('id-ID')`) biar bisa jawab jam/tanggal tanpa masuk task,
+  dan daftar command CLI (`/help /model /memory /task /tools /plugin …`).
+- **Fix dobel print** (`src/run-task.ts`): chat ke-2 tanpa aksi teknis (guard
+  M101) sekarang tidak di-print ulang — sebelumnya reply sama muncul 2x.
+- Test: `tests/test-casual-identity-m104.mjs` — **6 pass, 0 fail**.
+
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
 - Selamatkan arsitektur `renderer/Shell.tsx` (dumb shell + ShellApi

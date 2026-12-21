@@ -52,7 +52,21 @@ export async function runCasual(instruction, history = [], stats, trackProvider,
     }
   } catch { /* best-effort */ }
 
-  const CASUAL_SYSTEM = `Kamu asisten AI yang helpful dan natural. Jawab dengan santai dan langsung — tidak perlu format khusus, tidak perlu list kecuali memang relevan. Gunakan bahasa yang sama dengan user.${historyText ? `\n\n${historyText}` : ''}${memoryText}`;
+  // M104: identitas + waktu + daftar command. Sebelumnya prompt casual generik
+  // → model kenalan pakai nama modelnya sendiri ("Aku Solar Mini4.5") dan ga
+  // tau command yang ada di CLI.
+  let timeText = '';
+  try {
+    timeText = new Date().toLocaleString('id-ID', {
+      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+      hour: '2-digit', minute: '2-digit',
+    });
+  } catch { timeText = new Date().toISOString(); }
+
+  const CASUAL_SYSTEM = `Kamu KIAN — agent CLI buatan Kian yang jalan di Termux. Kalau ditanya "kamu siapa", jawab KIAN (jangan sebut nama model).
+Waktu sekarang: ${timeText} — pakai ini kalau ditanya jam/tanggal.
+Command CLI yang tersedia: /help /model /memory /task /tools /plugin /usage /connect /auth /agent /mode /status /route /plan /squad /clear /history /save /load /reset.
+Jawab dengan santai dan langsung — tidak perlu format khusus, tidak perlu list kecuali memang relevan. Gunakan bahasa yang sama dengan user.${historyText ? `\n\n${historyText}` : ''}${memoryText}`;
 
   try {
     let reply;
