@@ -76,6 +76,9 @@ export function loadProviders(): ProviderConfig[] {
     applyEnvOverrides(seeded);
     applyConfigModelOverrides(seeded);
     const seeded2 = ensureEnvProviders(seeded);
+    // M102: provider yang ditambah dari .env (mis. kenari) juga kena override
+    // models.<name> di config.local.yaml — sebelumnya cuma dapat env *_MODEL.
+    applyConfigModelOverrides(seeded2);
     applyModelBlacklist(seeded2);
     return seeded2;
   }
@@ -92,6 +95,8 @@ export function loadProviders(): ProviderConfig[] {
     applyEnvOverrides(parsed as ProviderConfig[]);
     applyConfigModelOverrides(parsed as ProviderConfig[]);
     const parsed2 = ensureEnvProviders(parsed as ProviderConfig[]);
+    // M102: provider dari .env (mis. kenari) ikut dapat models.<name> dari config.
+    applyConfigModelOverrides(parsed2);
     applyModelBlacklist(parsed2);
     return parsed2;
   } catch {
@@ -99,6 +104,9 @@ export function loadProviders(): ProviderConfig[] {
     applyEnvOverrides(seeded);
     applyConfigModelOverrides(seeded);
     const seeded2 = ensureEnvProviders(seeded);
+    // M102: provider yang ditambah dari .env (mis. kenari) juga kena override
+    // models.<name> di config.local.yaml — sebelumnya cuma dapat env *_MODEL.
+    applyConfigModelOverrides(seeded2);
     applyModelBlacklist(seeded2);
     return seeded2;
   }

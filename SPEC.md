@@ -524,6 +524,21 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
 - Test: `tests/test-intent-chatloop-m101.mjs` — **13 pass, 0 fail**. Suite
   **2236 pass / 0 fail / 146 file**; `tsc --noEmit` → 0 error.
 
+**M102 — provider kenari.id + override model provider .env:**
+- **kenari.id** masuk lewat `.env` saja: `KENARI_API_KEY` + `KENARI_BASE_URL=https://kenari.id/v1`
+  → `ensureEnvProviders()` otomatis mendaftarkan provider `kenari` (tanpa ubah registry).
+- **Bug fix** (`src/providers-registry.ts`): `applyConfigModelOverrides()` dipanggil
+  lagi setelah `ensureEnvProviders()` (3 jalur) — provider yang ditambah dari .env
+  sebelumnya cuma dapat env `*_MODEL`, jadi `models.kenari` di `config.local.yaml` diabaikan.
+- **Routing** (`config.local.yaml`): `primary: kenari`, cascade `kenari → groq → openrouter`
+  (nvidia dibuang dari cascade), `models.kenari: deepseek-v4-1-flash-1214-fast`.
+- **Probe 68 model chat kenari** (nemotron/nvidia di-skip): 65 OK, 3 gagal
+  (`gemini-4-carbon` 503 upstream, `glm-4-7-flash:free` timeout 45s, `mistral-5-nano` 400).
+  Format ACTION valid pakai system prompt KIAN asli: deepseek-v4-1-flash-1214-fast 1.5s,
+  abliterated 1.5s, qwen4-35b-a3b-uncensored 1.7s, minimax-m3 2.1s, laguna-xs-2-1:free 2.4s,
+  solar-mini-4-5:free 2.7s, gpt-6-luna 3.0s. `gpt-oss-120b` di kenari timeout >120s.
+- Test: `tests/test-env-providers-m80f.mjs` 4 pass. Suite 2236 pass / 0 fail / 146 file; tsc 0.
+
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
 - Selamatkan arsitektur `renderer/Shell.tsx` (dumb shell + ShellApi

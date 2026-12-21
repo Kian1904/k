@@ -44,6 +44,13 @@ async function main() {
     assert.equal(bad.length, 0, `provider tanpa URL valid: ${bad.map((b) => b.name).join(',')}`);
   });
 
+  await test('M102: provider dari .env ikut dapat models.<name> dari config', async () => {
+    // Provider yang ditambah ensureEnvProviders (mis. kenari) sebelumnya cuma
+    // dapat env *_MODEL, jadi model di config.local.yaml (models.kenari) diabaikan.
+    const afterEnv = src.match(/ensureEnvProviders\([^)]*\)[\s\S]{0,400}?applyConfigModelOverrides\(/g) || [];
+    assert.ok(afterEnv.length >= 3, `applyConfigModelOverrides setelah ensureEnvProviders di 3 jalur (ketemu ${afterEnv.length})`);
+  });
+
   console.log(`\n=== TOTAL: ${pass} pass, ${fail} fail ===`);
   process.exit(fail > 0 ? 1 : 0);
 }
