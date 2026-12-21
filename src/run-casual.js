@@ -20,15 +20,46 @@ const STREAM_ENABLED = readEnv('STREAM') !== '0';
 // history (10 pesan) dikirim mentah — kalau isinya panjang, prompt ikut bengkak.
 const CASUAL_HISTORY_PER_MSG = 600;
 const CASUAL_HISTORY_MAX = 4000;
+// M110: auto-compact — kalau >30 pesan di history, compact jadi ringkasan
+// biar context window gak meledak. Threshold char juga.
+const CASUAL_COMPACT_THRESHOLD = 30;    // jumlah pesan trigger compact
+const CASUAL_COMPACT_CHAR = 15000;      // total chars trigger compact
 
 /** Ringkas history buat prompt casual. Diekspor buat test. */
 export function buildCasualHistoryText(history = []) {
   if (!Array.isArray(history) || history.length === 0) return '';
   const lines = [];
   let total = 0;
-  // Ambil dari yang TERBARU biar yang kepotong itu pesan lama.
-  for (let i = history.length - 1; i >= 0; i--) {
-    const h = history[i];
+
+  // M110: auto-compact — kalau history terlalu panjang, ringkas jadi
+  // 1 baris per pesan lama, detail per pesan baru.
+  const compact = history.length > CASUAL_COMPACT_THRESHOLD || history.reduce((a, h) => a + String(h?.content ?? '').length, 0) > CASUAL_COMPACT_CHAR;
+  const keepRecent = compact ? 10 : history.length; // compact: detail 10 terbaru
+  const cut = Math.max(0, history.length - keepRecent);
+  const old = history.slice(0, cut);
+  const recent = history.slice(cut);
+
+  // Bagian lama: ringkas 1 baris
+  if (old.length > 0) {
+    const summary = old.map(h => {
+      const role = h?.role ?? '?';
+      const text = String(h?.content ?? '').replace(/\s+/g, ' ').trim();
+      const short = text.length > 120 ? text.slice(0, 119) + '…' : text;
+      return `${role}: ${short}`;
+    });
+    const block = `[Ringkasan ${old.length} pesan sebelumnya]`;
+    const header = lines.push(block);
+    for (const s of summary) {
+      if (total + s.length + 1 > CASUAL_HISTORY_MAX) { break; }
+      lines.push(s);
+      total += s.length + 1;
+    }
+    lines.push('[/Ringkasan]');
+  }
+
+  // Bagian baru: detail penuh — prioritaskan TERBARU
+  for (let i = recent.length - 1; i >= 0; i--) {
+    const h = recent[i];
     const s = String(h?.content ?? '').replace(/\s+/g, ' ').trim();
     const short = s.length > CASUAL_HISTORY_PER_MSG ? s.slice(0, CASUAL_HISTORY_PER_MSG - 1) + '…' : s;
     const line = `${h?.role ?? '?'}: ${short}`;
@@ -36,8 +67,10 @@ export function buildCasualHistoryText(history = []) {
     lines.unshift(line);
     total += line.length + 1;
   }
+
   if (lines.length === 0) return '';
-  return 'Context percakapan sebelumnya:\n' + lines.join('\n') + '\n\n';
+  const label = compact ? ' (ringkasan + detail 10 pesan terbaru)' : '';
+  return `Context percakapan sebelumnya${label}:\n` + lines.join('\n') + '\n\n';
 }
 
 /**
@@ -104,7 +137,7 @@ export async function runCasual(instruction, history = [], stats, trackProvider,
 
   const CASUAL_SYSTEM = `Kamu KIAN — agent CLI buatan Kian yang jalan di Termux. Kalau ditanya "kamu siapa", jawab KIAN (jangan sebut nama model).
 Waktu sekarang: ${timeText} — pakai ini kalau ditanya jam/tanggal.
-Command CLI yang tersedia: /help /model /memory /task /tools /plugin /usage /connect /auth /agent /mode /status /route /plan /squad /clear /history /save /load /reset.
+Command CLI yang tersedia: /help /model /memory /task /tools /plugin /usage /mcp /auth /agent /mode /status /route /plan /squad /clear /history /save /load /reset /setup.
 Jawab dengan santai dan langsung — tidak perlu format khusus, tidak perlu list kecuali memang relevan. Gunakan bahasa yang sama dengan user.${profileText}${historyText ? `\n\n${historyText}` : ''}${memoryText}`;
 
   try {
