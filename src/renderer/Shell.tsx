@@ -58,6 +58,10 @@ export function Shell({
   const nextId = useRef(1);
   const traceId = useRef(1);
   const streamBuf = useRef('');
+  // M110: throttle stream → setState per token bikin Ink repaint tiap token
+  // (di Termux = kedap-kedip). Batch dulu, flush tiap ~60ms.
+  const streamTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const STREAM_FLUSH_MS = 60;
   const numBuf = useRef<{ buf: string; at: number }>({ buf: '', at: 0 });
 
   // Expose API ke caller (repl.js)
@@ -88,9 +92,17 @@ export function Shell({
       },
       streamChunk(text) {
         streamBuf.current += text;
-        setState((s) => ({ ...s, streaming: streamBuf.current }));
+        if (streamTimer.current) return; // sudah ada flush terjadwal
+        streamTimer.current = setTimeout(() => {
+          streamTimer.current = null;
+          setState((s) => ({ ...s, streaming: streamBuf.current }));
+        }, STREAM_FLUSH_MS);
       },
       endStream() {
+        if (streamTimer.current) {
+          clearTimeout(streamTimer.current);
+          streamTimer.current = null;
+        }
         const text = streamBuf.current;
         streamBuf.current = '';
         setState((s) => {
@@ -109,7 +121,10 @@ export function Shell({
       setAwaitingInput(on) { setState((s) => ({ ...s, awaitingInput: on })); },
       waitUntilExit: () => Promise.resolve(),
     };
-    return () => { apiRef.current = null; };
+    return () => {
+      if (streamTimer.current) { clearTimeout(streamTimer.current); streamTimer.current = null; }
+      apiRef.current = null;
+    };
   }, [apiRef]);
 
   // M108: daftar command yang cocok dengan prefix input ('/').

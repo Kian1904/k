@@ -7,7 +7,8 @@ import { ToolTrace } from './ToolMessage.tsx';
 
 const MAX_LINES = 200;
 
-export function MainContent({
+// M110: React.memo — spinner/status tick gak perlu re-render seluruh history.
+export const MainContent = React.memo(function MainContent({
   lines,
   streaming,
   traceSteps,
@@ -41,4 +42,4 @@ export function MainContent({
       <ToolTrace steps={traceSteps ?? []} />
     </Box>
   );
-}
+});

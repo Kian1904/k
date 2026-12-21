@@ -2892,3 +2892,19 @@ sendiri CLI-nya dan TUI "gak ada efek apa-apa".
 - `/setup github` (device flow + credential helper), `/setup vercel`.
 
 **Verifikasi:** `bash run-suite.sh` → 2408 pass, 0 fail | 156 file. `tsc --noEmit` → exit 0.
+
+### M110 — TUI anti-flicker (Termux)
+
+**Penyebab kedap-kedip:**
+1. `streamChunk` memanggil `setState` per token → Ink repaint seluruh frame tiap token.
+2. `PulseLine` timer 660ms jalan terus walau idle → repaint tiap 0.66 dtk.
+3. `Spinner` 80ms terlalu cepat untuk repaint Termux.
+4. `MainContent` re-render tiap tick walau `lines` gak berubah.
+
+**Fix:**
+- `Shell.tsx`: throttle stream — buffer token, flush `STREAM_FLUSH_MS=60`ms sekali; `clearTimeout` di `endStream` + cleanup unmount.
+- `PulseLine.tsx`: animasi EKG cuma jalan saat `busy`; idle = frame statis (nol repaint).
+- `Spinner.tsx`: `IS_TERMUX` → interval 220ms (desktop tetap 80ms).
+- `MainContent.tsx`: `React.memo` — tick spinner gak re-render history.
+
+**Verifikasi:** `tests/test-tui-flicker-m110.mjs` 10 pass; suite 2418 pass, 0 fail | 157 file; tsc 0.

@@ -10,11 +10,15 @@ import { Text } from 'ink';
 
 export const BRAILLE_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 
+// M110: Termux lebih lambat repaint-nya → frame spinner diperlambat biar
+// gak kedap-kedip. Desktop tetap 80ms.
+const IS_TERMUX = Boolean(process.env.TERMUX_VERSION) || (process.env.PREFIX || '').includes('com.termux');
+
 export function Spinner({
   active,
   label,
   color = 'cyan',
-  intervalMs = 80,
+  intervalMs = IS_TERMUX ? 220 : 80,
 }: {
   active: boolean;
   label: string;

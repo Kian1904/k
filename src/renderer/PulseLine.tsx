@@ -34,12 +34,16 @@ export function PulseLine({
 }): React.ReactElement {
   const [frame, setFrame] = React.useState(0);
 
+  // M110: animasi EKG cuma jalan saat busy. Dulu timer 660ms jalan terus
+  // walau idle → Ink repaint seluruh layar tiap 0.66 dtk → kedap-kedip di
+  // Termux. Sekarang idle = frame statis, nol repaint.
   React.useEffect(() => {
+    if (!busy) { setFrame(0); return; }
     const timer = setInterval(() => {
       setFrame((f) => (f + 1) % EKG_FRAMES.length);
     }, 660);
     return () => clearInterval(timer);
-  }, []);
+  }, [busy]);
 
   // cwd dipendekkan: home → ~, root → /. Pakai helper paths.ts supaya
   // jalan di Termux, Linux, macOS, Windows (path Termux cuma salah satu).
