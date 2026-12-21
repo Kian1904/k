@@ -24,9 +24,18 @@ const KIND_PREFIX: Record<string, string> = {
 };
 
 export function HistoryItemDisplay({ line }: { line: ShellLine }): React.ReactElement {
+  const color = KIND_COLOR[line.kind] || 'white';
+  const prefix = KIND_PREFIX[line.kind] || '';
+  // Rapihin output command: tambah padding antar kind
+  const label = line.kind === 'user' ? 'YOU' : line.kind === 'assistant' ? 'KATSUKI' : line.kind.toUpperCase();
   return (
-    <Text color={KIND_COLOR[line.kind] || 'white'}>
-      {KIND_PREFIX[line.kind] || ''}{line.text}
-    </Text>
+    <Box>
+      {line.kind !== 'block' && line.kind !== 'assistant' ? (
+        <Text color="gray">[{label}] </Text>
+      ) : line.kind === 'assistant' ? (
+        <Text color="#C46A4A">{'  '}</Text>
+      ) : null}
+      <Text color={color} wrap="wrap">{prefix}{line.text}</Text>
+    </Box>
   );
 }

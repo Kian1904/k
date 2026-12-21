@@ -13,7 +13,7 @@ export function AppHeader({
 }): React.ReactElement {
   const modeColor = mode === 'YOLO' ? 'red' : mode === 'WELL-WELL' ? 'yellow' : 'green';
   return (
-    <Box borderStyle="round" borderColor="#C46A4A" paddingX={1}>
+    <Box paddingX={2} paddingY={0}>
       <Text bold color="#C46A4A">K'</Text>
       <Text color="gray"> · </Text>
       <Text color="yellow">{model}</Text>

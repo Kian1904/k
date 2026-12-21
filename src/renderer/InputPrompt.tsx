@@ -32,6 +32,7 @@ export function InputPrompt({
       borderStyle="round"
       borderColor={showSpinner ? 'yellow' : modeColor}
       paddingX={1}
+      marginTop={1}
     >
       {showSpinner ? (
         <Spinner active label={status || 'bekerja...'} color="yellow" />

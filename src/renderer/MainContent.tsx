@@ -1,4 +1,4 @@
-/** MainContent.tsx — scrollable history + streaming + tool trace. */
+/** MainContent.tsx — scrollable history + streaming + tool trace. Boxed. */
 import React from 'react';
 import { Box, Text } from 'ink';
 import type { ShellLine, TraceStep } from './types.ts';
@@ -27,9 +27,9 @@ export function MainContent({
   }
 
   return (
-    <Box flexDirection="column" paddingX={1} minHeight={6}>
+    <Box flexDirection="column" borderStyle="round" borderColor="#444" paddingX={1} minHeight={6}>
       {visible.map((line) => (
-        <Box key={line.id} marginBottom={line.kind === 'user' || line.kind === 'assistant' ? 1 : 0}>
+        <Box key={line.id} marginBottom={1}>
           <HistoryItemDisplay line={line} />
         </Box>
       ))}

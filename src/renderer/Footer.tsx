@@ -35,10 +35,10 @@ export function Footer({
         <StatusBar state={{ model, ctxPercent, ctxUsed, ctxLimit, mode, evolveQueue, costUsd, toolTally }} />
       ) : (
         <Box paddingX={1}>
-          <Text color="gray">
+          <Text color="gray" wrap="truncate-end">
             {busy
-              ? `input dikunci${model ? ' · ' + model : ''}`
-              : `Enter kirim · Tab lengkapi · Ctrl+C keluar${model ? ' · ' + model : ''}`}
+              ? `⏳ ${status || 'bekerja...'}${model ? ' · ' + model : ''}`
+              : `⏎ Enter kirim · ⇥ Tab lengkapi · ⌃C keluar${model ? ' · ' + model : ''}`}
           </Text>
         </Box>
       )}

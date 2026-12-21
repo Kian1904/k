@@ -273,7 +273,7 @@ export function Shell({
   };
 
   return (
-    <Box flexDirection="column">
+    <Box flexDirection="column" borderStyle="round" borderColor="#C46A4A" paddingX={0}>
       <AppHeader model={state.model} thread={state.thread} mode={state.mode} />
 
       {isDesktop ? (

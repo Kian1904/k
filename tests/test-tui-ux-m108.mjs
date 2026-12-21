@@ -29,7 +29,7 @@ const check = (l, c, x = '') => c ? (pass++, console.log(`  PASS ${l}`)) : (fail
 // ── 3. MainContent.tsx: spacing ────────────────────────────────────────────
 {
   const src = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'MainContent.tsx'), 'utf8');
-  check('main: marginBottom user/assistant', src.includes("marginBottom={line.kind === 'user' || line.kind === 'assistant' ? 1 : 0}"));
+  check('main: marginBottom setiap line', src.includes('marginBottom={1}'));
 }
 
 // ── 4. command-registry.js: 6 command baru ─────────────────────────────────
