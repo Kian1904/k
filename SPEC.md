@@ -577,6 +577,16 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
 - Data user: fakta `nama=Kian` di-seed ke memory (biar chat yang sekarang ikut bener).
 - Test: `tests/test-casual-memory-m105.mjs` — **11 pass, 0 fail**.
 
+**M106 — profil user selalu di-inject (nama kebaca walau query ga match TF-IDF):**
+- **Bug**: `nama=Kian` udah tersimpan, tapi `loadTaskMemory('hai, siapa aku?')`
+  ga nemu — query ga punya token "nama", jadi TF-IDF relevance 0. Model jawab
+  "belum ada info tentang kamu".
+- **Fix** (`src/core/task-memory.ts`): `loadProfileMemory()` — baca decisions
+  dengan key profil (`nama|namaku|panggilan|nama_user|profil|umur|kota|...`),
+  gak tergantung kemiripan query. `run-casual.js` inject blok
+  `Profil user (ingat ini):` ke `CASUAL_SYSTEM` tiap kali.
+- Test: `tests/test-profile-memory-m106.mjs` — **7 pass, 0 fail**.
+
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
 - Selamatkan arsitektur `renderer/Shell.tsx` (dumb shell + ShellApi

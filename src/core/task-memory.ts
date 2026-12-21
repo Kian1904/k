@@ -82,3 +82,26 @@ export async function loadTaskMemory(instruction: string, opts: LoadTaskMemoryOp
 
   return items;
 }
+
+/** Key yang dianggap profil user — selalu di-inject, ga tergantung kemiripan query. */
+const PROFILE_KEY_RE = /^(nama|namaku|panggilan|nama_user|user_profile|profil|profile|umur|usia|kota|alamat|pekerjaan|profesi|bahasa)$/i;
+
+/**
+ * M106: "hai, siapa aku?" ga punya kata "nama" → retrieval TF-IDF ga nemu
+ * decision nama=Kian. Profil user di-inject selalu ke prompt casual.
+ */
+export async function loadProfileMemory(): Promise<TaskMemoryItem[]> {
+  const out: TaskMemoryItem[] = [];
+  try {
+    const { getAllDecisions } = await import('../db.ts');
+    for (const d of getAllDecisions() as Array<{ key?: string; value?: string }>) {
+      const k = String(d?.key ?? '').trim();
+      const v = String(d?.value ?? '').trim();
+      if (!k || !v) continue;
+      if (!PROFILE_KEY_RE.test(k)) continue;
+      if (out.some((x) => x.key === k && x.value === v)) continue;
+      out.push({ key: k, value: v });
+    }
+  } catch { /* best-effort — memory opsional */ }
+  return out.slice(-8);
+}

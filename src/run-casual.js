@@ -79,6 +79,18 @@ export async function runCasual(instruction, history = [], stats, trackProvider,
     }
   } catch { /* best-effort */ }
 
+  // M106: profil user (nama dll) selalu di-inject — "hai, siapa aku?" ga punya
+  // kata kunci yang cocok buat retrieval TF-IDF, jadi tanpa ini nama user ga
+  // kebaca walau udah tersimpan di memory.
+  let profileText = '';
+  try {
+    const { loadProfileMemory } = await import('./core/task-memory.ts');
+    const prof = await loadProfileMemory();
+    if (prof.length > 0) {
+      profileText = '\n\nProfil user (ingat ini):\n' + prof.map(m => `- [${m.key}]: ${m.value}`).join('\n');
+    }
+  } catch { /* best-effort */ }
+
   // M104: identitas + waktu + daftar command. Sebelumnya prompt casual generik
   // → model kenalan pakai nama modelnya sendiri ("Aku Solar Mini4.5") dan ga
   // tau command yang ada di CLI.
@@ -93,7 +105,7 @@ export async function runCasual(instruction, history = [], stats, trackProvider,
   const CASUAL_SYSTEM = `Kamu KIAN — agent CLI buatan Kian yang jalan di Termux. Kalau ditanya "kamu siapa", jawab KIAN (jangan sebut nama model).
 Waktu sekarang: ${timeText} — pakai ini kalau ditanya jam/tanggal.
 Command CLI yang tersedia: /help /model /memory /task /tools /plugin /usage /connect /auth /agent /mode /status /route /plan /squad /clear /history /save /load /reset.
-Jawab dengan santai dan langsung — tidak perlu format khusus, tidak perlu list kecuali memang relevan. Gunakan bahasa yang sama dengan user.${historyText ? `\n\n${historyText}` : ''}${memoryText}`;
+Jawab dengan santai dan langsung — tidak perlu format khusus, tidak perlu list kecuali memang relevan. Gunakan bahasa yang sama dengan user.${profileText}${historyText ? `\n\n${historyText}` : ''}${memoryText}`;
 
   try {
     let reply;
