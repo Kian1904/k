@@ -78,7 +78,24 @@ export interface HistoryEntry {
 
 export function verifyCompletion(history: HistoryEntry[] = [], summary?: string): VerifyResult {
   if (typeof summary !== 'string' || !summary.trim()) return { ok: false, reason: 'summary kosong' };
-  const failed = history.find(h => h && h.verified === false);
+  // M107: kegagalan yang udah terpulihkan (ada aksi verified setelahnya dengan
+  // target/action sama) ga boleh nge-block selamanya.
+  const items = Array.isArray(history) ? history : [];
+  let failed: HistoryEntry | undefined;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (!item || item.verified !== false) continue;
+    const target = (item as Record<string, unknown>).target;
+    const action = item.action;
+    const recovered = items.slice(i + 1).some((h) => {
+      if (!h || h.verified !== true) return false;
+      const hTarget = (h as Record<string, unknown>).target;
+      if (target && hTarget === target) return true;
+      if (action && h.action === action) return true;
+      return false;
+    });
+    if (!recovered) { failed = item; break; }
+  }
   if (failed) return { ok: false, reason: `aksi ${failed.action || 'unknown'} belum terverifikasi: ${failed.error || 'hasil gagal'}` };
   return { ok: true, reason: 'summary ada dan semua aksi yang diverifikasi lolos' };
 }

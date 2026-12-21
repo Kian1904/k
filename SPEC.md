@@ -587,6 +587,17 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   `Profil user (ingat ini):` ke `CASUAL_SYSTEM` tiap kali.
 - Test: `tests/test-profile-memory-m106.mjs` — **7 pass, 0 fail**.
 
+**M107 — kegagalan yang udah terpulihkan ga nge-block `done` selamanya:**
+- **Kejadian nyata**: task "buat hello.py lalu jalankan" — file dibuat & dijalankan
+  sukses (`halo dari KIAN`), tapi model sempat coba `write` lagi → gagal ("target
+  sudah ada — write tidak boleh overwrite"). Gate `evaluateCompletion` /
+  `verifyCompletion` pakai `history.find(verified===false)` → satu kegagalan lama
+  nge-block `done` selamanya → loop 25× → 429.
+- **Fix** (`src/core/completion-gate.ts`, `src/verifier.ts`): `unresolvedFailure()`
+  — kegagalan dianggap pulih kalau ada aksi `verified:true` SETELAHNYA dengan
+  target yang sama atau action yang sama. Kegagalan tanpa pemulihan tetap nolak.
+- Test: `tests/test-gate-recovery-m107.mjs` — **6 pass, 0 fail**.
+
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
 - Selamatkan arsitektur `renderer/Shell.tsx` (dumb shell + ShellApi

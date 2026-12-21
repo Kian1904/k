@@ -70,6 +70,32 @@ export interface CompletionDecision {
   review?: CompletionReview | null;
 }
 
+/**
+ * M107: cari aksi gagal yang BELUM "terpulihkan". Sebelumnya `history.find(verified===false)`
+ * bikin satu kegagalan lama (mis. write ke file yang sudah ada) nge-block done
+ * selamanya — padahal setelah itu file udah dibaca ulang + dijalankan sukses.
+ * Kegagalan dianggap selesai kalau ada aksi terverifikasi SETELAHNYA dengan
+ * target yang sama atau action yang sama.
+ */
+function unresolvedFailure(history: CompletionHistoryItem[] = []): CompletionHistoryItem | undefined {
+  const items = Array.isArray(history) ? history : [];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (!item || item.verified !== false) continue;
+    const target = (item as Record<string, unknown>).target;
+    const action = item.action;
+    const recovered = items.slice(i + 1).some((h) => {
+      if (!h || h.verified !== true) return false;
+      const hTarget = (h as Record<string, unknown>).target;
+      if (target && hTarget === target) return true;
+      if (action && h.action === action) return true;
+      return false;
+    });
+    if (!recovered) return item;
+  }
+  return undefined;
+}
+
 export function evaluateCompletion({
   checklist = null,
   summary = '',
@@ -85,7 +111,7 @@ export function evaluateCompletion({
   if (typeof summary !== 'string' || !summary.trim()) {
     return reject('summary kosong', { evidence, testResult, review });
   }
-  const failed = history.find(item => item && item.verified === false);
+  const failed = unresolvedFailure(history);
   if (failed) {
     return reject(`aksi ${failed.action || 'unknown'} belum terverifikasi: ${failed.error || 'hasil gagal'}`, { evidence, testResult, review });
   }
