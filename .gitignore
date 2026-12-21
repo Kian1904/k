@@ -11,6 +11,7 @@
 *.tgz
 .env
 .gemini/
+.patch-memory-supersede*
 .settings.json
 .tmp-env-*/
 .tmp-kian-m51-*
@@ -20,4 +21,3 @@ config.yaml
 core-go/bin/
 gha-creds-*.json
 node_modules/
-.tmp-kian-m51-*
