@@ -68,6 +68,8 @@ export interface ShellState {
   currentModel?: string | null;
   providerMeta?: Record<string, { baseUrl?: string; hasKey?: boolean }>;
   picker?: PickerState | null;
+  /** M103: ada pertanyaan approval/ask_user yang nunggu jawaban — input dibuka walau busy. */
+  awaitingInput?: boolean;
 }
 
 export interface ShellApi {
@@ -84,4 +86,6 @@ export interface ShellApi {
   openPicker(items: Array<{ id: string; provider: string; free?: boolean; contextLength?: number }>, title?: string): void;
   setPicker(patch: { cursor?: number; filter?: string }): void;
   closePicker(): void;
+  /** M103: buka/tutup kunci input saat ada pertanyaan approval/ask_user. */
+  setAwaitingInput(on: boolean): void;
 }

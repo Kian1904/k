@@ -7,6 +7,7 @@ import { shortenCwd } from './paths.ts';
 export function InputPrompt({
   input,
   busy,
+  awaitingInput,
   status,
   mode,
   provider,
@@ -15,6 +16,7 @@ export function InputPrompt({
 }: {
   input: string;
   busy: boolean;
+  awaitingInput?: boolean;
   status: string;
   mode: string;
   provider?: string;
@@ -22,14 +24,16 @@ export function InputPrompt({
   cwd?: string;
 }): React.ReactElement {
   const modeColor = mode === 'YOLO' ? 'red' : mode === 'WELL-WELL' ? 'yellow' : 'green';
+  // M103: saat nunggu jawaban approval/ask_user, input dibuka walau task busy.
+  const showSpinner = busy && !awaitingInput;
 
   return (
     <Box
       borderStyle="round"
-      borderColor={busy ? 'yellow' : modeColor}
+      borderColor={showSpinner ? 'yellow' : modeColor}
       paddingX={1}
     >
-      {busy ? (
+      {showSpinner ? (
         <Spinner active label={status || 'bekerja...'} color="yellow" />
       ) : (
         <>

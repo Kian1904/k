@@ -539,6 +539,16 @@ dan tiap milestone baru WAJIB nyebut workstream-nya.
   solar-mini-4-5:free 2.7s, gpt-6-luna 3.0s. `gpt-oss-120b` di kenari timeout >120s.
 - Test: `tests/test-env-providers-m80f.mjs` 4 pass. Suite 2236 pass / 0 fail / 146 file; tsc 0.
 
+**M103 — approval/ask_user di TUI bisa dijawab (input dibuka saat nunggu jawaban):**
+- **Bug**: `Shell.tsx` `useInput` punya `if (state.busy) return;` — selama task
+  jalan `busy=true`, jadi menu approval (`1) Allow once …`) dan `ask_user`
+  tampil tapi **input terkunci** → ga bisa dijawab sama sekali.
+- **Fix**: `ShellState.awaitingInput` + `ShellApi.setAwaitingInput(on)`; guard
+  jadi `if (state.busy && !state.awaitingInput) return;`; `repl.js` `ask()`
+  manggil `setAwaitingInput(true)` saat nunggu jawaban dan `false` begitu
+  dijawab; `InputPrompt` nampilin input box (bukan spinner) saat `awaitingInput`.
+- Test: `tests/test-tui-approval-m103.mjs` — **11 pass, 0 fail**.
+
 ### WS-2 — TUI v2 (fondasi visual)
 - Buang `src/tui.js` (ANSI manual, sumber bug/flicker) — replace penuh.
 - Selamatkan arsitektur `renderer/Shell.tsx` (dumb shell + ShellApi

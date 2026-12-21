@@ -119,7 +119,15 @@ async function startREPL() {
     if (useInkShell) {
       // Ambil dari antrean shell; kalau kosong, tunggu input berikutnya.
       if (shellInputQueue.length > 0) return Promise.resolve(shellInputQueue.shift());
-      return new Promise(resolve => { shellInputResolve = resolve; });
+      // M103: approval/ask_user di tengah task — TUI ngunci input saat busy,
+      // jadi pertanyaan ga bisa dijawab. Buka kunci selama nunggu jawaban.
+      if (shell?.api?.setAwaitingInput) shell.api.setAwaitingInput(true);
+      return new Promise(resolve => {
+        shellInputResolve = (value) => {
+          if (shell?.api?.setAwaitingInput) shell.api.setAwaitingInput(false);
+          resolve(value);
+        };
+      });
     }
     return new Promise(resolve => rl.question(question, resolve));
   };

@@ -99,6 +99,7 @@ export function Shell({
         setState((s) => (s.picker ? { ...s, picker: { ...s.picker, ...patch } } : s));
       },
       closePicker() { setState((s) => ({ ...s, picker: null })); },
+      setAwaitingInput(on) { setState((s) => ({ ...s, awaitingInput: on })); },
       waitUntilExit: () => Promise.resolve(),
     };
     return () => { apiRef.current = null; };
@@ -168,7 +169,10 @@ export function Shell({
       return;
     }
 
-    if (state.busy) return;
+    // M103: busy mengunci input — KECUALI ada pertanyaan approval/ask_user
+    // yang nunggu jawaban (awaitingInput). Sebelumnya approval di tengah task
+    // ga bisa dijawab sama sekali.
+    if (state.busy && !state.awaitingInput) return;
 
     if (isEnterKey(key as { return?: boolean; name?: string })) {
       const value = input.trim();
@@ -210,6 +214,7 @@ export function Shell({
       <InputPrompt
         input={input}
         busy={state.busy}
+        awaitingInput={state.awaitingInput}
         status={state.status}
         mode={state.mode}
         provider={state.provider}
@@ -285,6 +290,7 @@ export function startShell(
     openPicker: (items, title) => (apiRef.current ? apiRef.current.openPicker(items, title) : queue.push((a) => a.openPicker(items, title))),
     setPicker: (patch) => (apiRef.current ? apiRef.current.setPicker(patch) : queue.push((a) => a.setPicker(patch))),
     closePicker: () => (apiRef.current ? apiRef.current.closePicker() : queue.push((a) => a.closePicker())),
+    setAwaitingInput: (on) => (apiRef.current ? apiRef.current.setAwaitingInput(on) : queue.push((a) => a.setAwaitingInput(on))),
     waitUntilExit: () => Promise.resolve(),
   };
 
