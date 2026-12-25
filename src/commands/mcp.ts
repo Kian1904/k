@@ -1,6 +1,6 @@
 // src/commands/mcp.ts — /mcp command handler: MCP connector manager.
 // Dulu file ini bernama connect.ts dengan command /connect. Sekarang satu nama:
-// /mcp. Subcommand: list | catalog | add <id|url> | info <name> | remove <name>
+// /mcp. Subcommand: list | catalog | add <id|url> | info <id|name> | remove <name>
 // | toggle <name> | key <name> <apiKey>.
 
 import { listConnections, addConnection, toggleConnection, removeConnection } from '../../mcp/registry.js';
@@ -21,7 +21,7 @@ interface Connection {
   url: string;
   active: boolean;
   apiKey?: string | null;
-  tools: unknown[];
+  tools: { name: string; description?: string }[];
   lastConnected?: string | null;
 }
 
@@ -43,6 +43,99 @@ interface CatalogEntry {
   apiKey?: string | null;
   requiresKey?: boolean;
   authType?: string;
+}
+
+const MAX_TOOL_DESCRIPTION = 100;
+
+type McpInfoTarget =
+  | { kind: 'connected'; connection: Connection }
+  | { kind: 'catalog'; entry: CatalogEntry }
+  | { kind: 'missing'; availableIds: string[] };
+
+function normalizeMcpToken(value: string): string {
+  return String(value ?? '').trim().toLowerCase();
+}
+
+/**
+ * Resolve argumen /mcp info ke koneksi terpasang, entry catalog, atau tidak ketemu.
+ *
+ * Urutan: name koneksi (case-insensitive) → id catalog (case-insensitive),
+ * dengan koneksi dicocokkan lewat entry.name atau entry.url. Kalau catalog
+ * ketemu tapi belum terpasang, kembalikan entry supaya bisa tampilkan info +
+ * petunjuk /mcp add — bukan error.
+ */
+function resolveMcpInfoTarget(
+  raw: string,
+  listConnections: () => Connection[],
+  resolveCatalog: () => CatalogEntry[],
+): McpInfoTarget {
+  const query = String(raw ?? '').trim();
+  const connections = listConnections();
+  const catalog = resolveCatalog();
+
+  if (!query) return { kind: 'missing', availableIds: catalog.map((c) => c.id) };
+
+  const byName = connections.find((c) => normalizeMcpToken(c.name) === normalizeMcpToken(query));
+  if (byName) return { kind: 'connected', connection: byName };
+
+  const entry = catalog.find((c) => normalizeMcpToken(c.id) === normalizeMcpToken(query));
+  if (entry) {
+    const matched = connections.find(
+      (c) =>
+        normalizeMcpToken(c.name) === normalizeMcpToken(entry.name) ||
+        normalizeMcpToken(c.url) === normalizeMcpToken(entry.url),
+    );
+    return matched ? { kind: 'connected', connection: matched } : { kind: 'catalog', entry };
+  }
+
+  return { kind: 'missing', availableIds: catalog.map((c) => c.id) };
+}
+
+function truncateToolDescription(text: string, max = MAX_TOOL_DESCRIPTION): string {
+  const flat = String(text ?? '').replace(/\s+/g, ' ').trim();
+  return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
+}
+
+function printInstalledMcpInfo(conn: Connection): void {
+  const tools = Array.isArray(conn.tools) ? conn.tools : [];
+  print('connect', `${conn.name}:`);
+  printBlock(`  URL: ${conn.url}`);
+  printBlock(`  Status: ${conn.active ? '✓ ON' : '✗ OFF'}`);
+  printBlock(`  Key: ${conn.apiKey ? '✓ ada' : '—'}`);
+  printBlock(`  Last: ${conn.lastConnected || '—'}`);
+
+  if (tools.length === 0) {
+    printBlock('  Tools: (tools belum ter-discovery)');
+    printBlock('  Toggle off/on atau restart untuk rediscover.');
+    return;
+  }
+
+  printBlock(`  Tools (${tools.length}):`);
+  for (const tool of tools) {
+    if (!tool || typeof tool.name !== 'string' || !tool.name) continue;
+    const desc = tool.description ? ` — ${truncateToolDescription(tool.description)}` : '';
+    printBlock(`  - ${tool.name}${desc}`);
+  }
+}
+
+function printUninstalledMcpInfo(entry: CatalogEntry): void {
+  print('info', `Catalog: ${entry.id}`);
+  printBlock(`  Name: ${entry.name}`);
+  printBlock(`  Description: ${entry.description}`);
+  printBlock(`  URL: ${entry.url}`);
+  printBlock(`  Auth: ${authLabel(entry)}`);
+  printBlock('  Status: — belum terpasang');
+  printBlock(`  Tambah: /mcp add ${entry.id}`);
+}
+
+function printMissingMcpInfo(query: string, availableIds: string[]): void {
+  print('error', `connector/id "${query}" gak ketemu.`);
+  if (availableIds.length === 0) {
+    printBlock('Catalog kosong — isi env API key yang dibutuhkan, atau /mcp add <url>.');
+    return;
+  }
+  printBlock(`Id catalog tersedia: ${availableIds.join(', ')}`);
+  printBlock('Coba /mcp info <id> atau /mcp add <id>. Custom: /mcp add <url>.');
 }
 
 /**
@@ -82,7 +175,7 @@ export async function handleMcp(arg?: string): Promise<boolean> {
       printBlock('');
     }
 
-    print('info', '/mcp add <id|url> | /mcp catalog | /mcp info <name> | /mcp remove <name>');
+    print('info', '/mcp add <id|url> | /mcp catalog | /mcp info <id|name> | /mcp remove <name>');
     return false;
   }
 
@@ -159,24 +252,17 @@ export async function handleMcp(arg?: string): Promise<boolean> {
     return true;
   }
 
-  // /mcp info <name> — detail tools + status
+  // /mcp info <id|name> — detail tools + status
   if (sub === 'info') {
-    const name = parts.slice(1).join(' ').trim();
-    if (!name) {
-      print('warn', 'butuh nama connector. contoh: /mcp info firecrawl');
+    const query = parts.slice(1).join(' ').trim();
+    if (!query) {
+      print('warn', 'butuh id atau nama connector. contoh: /mcp info firecrawl');
       return false;
     }
-    const conn = listConn().find(c => c.name.toLowerCase() === name.toLowerCase());
-    if (!conn) {
-      print('warn', `connector "${name}" gak ketemu.`);
-      return false;
-    }
-    print('connect', `${conn.name}:`);
-    printBlock(`  URL: ${conn.url}`);
-    printBlock(`  Status: ${conn.active ? '✓ ON' : '✗ OFF'}`);
-    printBlock(`  Tools: ${conn.tools.length}`);
-    printBlock(`  Key: ${conn.apiKey ? '✓ ada' : '—'}`);
-    printBlock(`  Last: ${conn.lastConnected || '—'}`);
+    const target = resolveMcpInfoTarget(query, listConn, resolveCat);
+    if (target.kind === 'connected') printInstalledMcpInfo(target.connection);
+    else if (target.kind === 'catalog') printUninstalledMcpInfo(target.entry);
+    else printMissingMcpInfo(query, target.availableIds);
     return false;
   }
 
@@ -227,7 +313,7 @@ export async function handleMcp(arg?: string): Promise<boolean> {
     return true;
   }
 
-  print('warn', `subcommand gak dikenal: "${sub}". pakai: /mcp [list | catalog | add | info | remove | toggle | key]`);
+  print('warn', `subcommand gak dikenal: "${sub}". pakai: /mcp [list | catalog | add | info <id|name> | remove | toggle | key]`);
   return false;
 }
 
