@@ -83,7 +83,11 @@ async function checkAsync(label, fn) {
 // kelihatan gagal padahal cuma test-nya yang salah.
 function run(args, timeoutMs = 90_000) {
   return new Promise((resolve) => {
-    const child = spawn(CLI, args, {
+    // Lewat node, bukan langsung bin/kian: file ber-shebang tidak bisa
+    // dieksekusi sebagai program di Windows (ENOENT/EINVAL), dan cabang
+    // "kalau windows" cuma bikin jalur Windows tidak pernah teruji sama
+    // seperti Linux/macOS.
+    const child = spawn(process.execPath, [CLI, ...args], {
       cwd: ROOT,
       env: ENV,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -93,6 +97,10 @@ function run(args, timeoutMs = 90_000) {
     child.stdout.on('data', (d) => { stdout += d; });
     child.stderr.on('data', (d) => { stderr += d; });
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({ code: 99, stdout, stderr: `${stderr}\nspawn error: ${err.message}` });
+    });
     child.on('close', (code, signal) => {
       clearTimeout(timer);
       resolve({ code: code ?? (signal ? 99 : 0), stdout, stderr });
