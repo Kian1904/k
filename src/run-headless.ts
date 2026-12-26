@@ -8,8 +8,11 @@
 //
 // Exit code:
 //   0  task selesai (journal terminal `completed`)
-//   1  task gagal / dibatalkan / timeout / no-progress (alasan dicetak)
+//   1  task gagal / dibatalkan / no-progress (alasan dicetak)
 //   2  argumen salah (bukan kegagalan task — tidak ada task yang jalan)
+// 124  timeout (kelas sendiri, konvensi GNU timeout) — supaya job runner bisa
+//      bedain "kerjaan gagal" dari "belum pernah kelar", dan retry gak muter
+//      di request yang sama
 //
 // UI task (print/printBlock dari run-task) diarahkan ke stderr supaya stdout
 // tetap bersih: satu payload ringkas (teks atau --json) yang bisa diparse job.
@@ -29,6 +32,18 @@ import {
   isTerminalStatus,
   type JournalEntry,
 } from './task-journal.ts';
+import {
+  upsertJob,
+  startAttempt,
+  finishAttempt,
+  type JobAttemptStatus,
+} from './db.ts';
+
+/**
+ * Exit code timeout — konvensi GNU `timeout(1)`. Beda dari 1 supaya pemanggil
+ * bisa membedakan "task gagal" dari "task belum pernah kelar".
+ */
+export const EXIT_TIMEOUT = 124;
 
 /** Batas default: 15 menit total, 5 menit tanpa satu aksi pun. */
 const DEFAULT_TIMEOUT_S = 900;
@@ -43,6 +58,9 @@ export interface HeadlessOptions {
   cwd: string | null;
   journalDir: string | null;
   help: boolean;
+  jobId: string | null;
+  jobName: string | null;
+  jobSchedule: string | null;
 }
 
 export interface HeadlessResult {
@@ -55,6 +73,10 @@ export interface HeadlessResult {
   actions: number;
   verified: number;
   durationMs: number;
+  /** Terisi kalau run ini tercatat di job journal (`--job`). */
+  jobId?: string | null;
+  attemptNo?: number | null;
+  attemptStatus?: JobAttemptStatus | null;
 }
 
 function usage(): string {
@@ -64,6 +86,7 @@ function usage(): string {
     'Pakai:',
     '  kian run --headless "<instruksi>" [opsi]',
     '  kian run --headless --task "<instruksi>" [opsi]',
+    '  kian run --headless --job <id> [opsi]   (tercatat di job journal)',
     '',
     'Opsi:',
     `  --task, -t <teks>       instruksi task (atau kirim sebagai argumen biasa)`,
@@ -72,13 +95,17 @@ function usage(): string {
     `  --mode <safe|wellwell|yolo>  kebijakan approval (default safe)`,
     '  --cwd <dir>             direktori kerja task (default: cwd sekarang)',
     '  --journal-dir <dir>     folder journal (default: ~/.kian_data/tasks)',
+    '  --job <id>              catat attempt ke tabel jobs + job_attempts',
+    '  --job-name <nama>       nama job (default: id)',
+    '  --job-schedule <cron>   jadwal job (belum di-enforce, dicatat saja)',
     '  --json                  cetak satu payload JSON ke stdout',
     '  --help, -h              tampil bantuan ini',
     '',
     'Exit code:',
-    '  0  task selesai (journal terminal "completed")',
-    '  1  gagal / dibatalkan / timeout / tanpa progres — alasan di stderr',
-    '  2  argumen salah (tidak ada task yang dijalankan)',
+    '  0    task selesai (journal terminal "completed")',
+    '  1    gagal / dibatalkan / tanpa progres — alasan di stderr',
+    '  2    argumen salah / cwd tidak ada (tidak ada task yang dijalankan)',
+    '  124  timeout — kelas sendiri, bukan kegagalan biasa',
     '',
     'Catatan: di headless tidak ada manusia untuk approve. Aksi yang butuh',
     'approval DITOLAK dan dicatat, kecuali mode (>= wellwell) mengizinkannya.',
@@ -96,6 +123,9 @@ export function parseHeadlessArgs(argv: string[]): { opts: HeadlessOptions; erro
     cwd: null,
     journalDir: null,
     help: false,
+    jobId: null,
+    jobName: null,
+    jobSchedule: null,
   };
   const words: string[] = [];
 
@@ -150,6 +180,24 @@ export function parseHeadlessArgs(argv: string[]): { opts: HeadlessOptions; erro
         opts.journalDir = next;
         break;
       }
+      case '--job': {
+        const next = argv[++i];
+        if (!next) return { opts, error: '--job butuh id' };
+        opts.jobId = next;
+        break;
+      }
+      case '--job-name': {
+        const next = argv[++i];
+        if (!next) return { opts, error: '--job-name butuh nama' };
+        opts.jobName = next;
+        break;
+      }
+      case '--job-schedule': {
+        const next = argv[++i];
+        if (!next) return { opts, error: '--job-schedule butuh ekspresi' };
+        opts.jobSchedule = next;
+        break;
+      }
       default:
         if (arg.startsWith('--')) return { opts, error: `opsi tidak dikenal: ${arg}` };
         words.push(arg);
@@ -197,12 +245,51 @@ export async function runHeadless(opts: HeadlessOptions): Promise<HeadlessResult
   const journalDir = opts.journalDir ?? defaultJournalDir();
   const journalPath = taskPath(journalDir, taskId);
 
+  // cwd yang tidak ada = argumen salah, bukan kegagalan task. Keluar 2 SEBELUM
+  // ada attempt yang dibuka, supaya job journal tidak mencatat "failed" untuk
+  // masalah konfigurasi.
   if (opts.cwd) {
     const resolved = path.resolve(opts.cwd);
     if (!fs.existsSync(resolved)) {
-      return fail('cwd tidak ada: ' + resolved, null, taskId, journalPath, started);
+      return fail('cwd tidak ada: ' + resolved, null, taskId, journalPath, started, 2);
     }
     process.chdir(resolved);
+  }
+
+  // Job journal: satu attempt per run, exit code = angka dari hasil run.
+  // Dibuka SEBELUM task jalan dan ditutup SESUDAH log/status ditulis, jadi
+  // kalau proses mati di tengah, row-nya tetap kelihatan "running" — bukan
+  // "succeeded" palsu.
+  let attemptNo: number | null = null;
+  let attemptStatus: JobAttemptStatus | null = null;
+  const closeAttempt = (status: JobAttemptStatus, exitCode: number | null, summary: string): void => {
+    if (attemptNo === null || !opts.jobId) return;
+    try {
+      finishAttempt({ jobId: opts.jobId, attemptNo, status, exitCode, summary: summary.slice(0, 4000) });
+      attemptStatus = status;
+    } catch (err) {
+      // DB gagal bukan alasan untuk bohong soal exit code.
+      process.stderr.write(`[warn] gagal menutup attempt: ${(err as Error).message}\n`);
+    }
+  };
+
+  if (opts.jobId) {
+    try {
+      upsertJob({
+        id: opts.jobId,
+        name: opts.jobName ?? opts.jobId,
+        schedule: opts.jobSchedule,
+        command: `kian run --headless --task ${JSON.stringify(opts.instruction)}`,
+        cwd: opts.cwd ?? process.cwd(),
+      });
+      attemptNo = startAttempt(opts.jobId, null).attempt_no;
+      process.stderr.write(`[job] ${opts.jobId} attempt #${attemptNo}\n`);
+    } catch (err) {
+      // Job journal opsional: kalau DB rusak, task tetap harus jalan dan
+      // exit code-nya tetap jujur.
+      process.stderr.write(`[warn] job journal tidak aktif: ${(err as Error).message}\n`);
+      attemptNo = null;
+    }
   }
 
   // runTask/ createTaskContext membaca env ini untuk memakai taskId + folder
@@ -232,26 +319,33 @@ export async function runHeadless(opts: HeadlessOptions): Promise<HeadlessResult
   };
 
   // Satu jalur keluar non-zero untuk watchdog: catat alasan ke journal,
-  // cetak alasan, keluar 1. Tidak ada status "selesai" yang dipalsukan.
-  const abort = (reason: string): void => {
+  // tutup attempt, cetak alasan, keluar. Timeout punya kelas sendiri (124 +
+  // status 'timeout') supaya pemanggil bisa bedain "gagal" dari "belum pernah
+  // kelar" — retry di request yang belum selesai cuma buang waktu.
+  const abort = (reason: string, exitCode: number = 1, status: JobAttemptStatus = 'failed'): void => {
     if (aborted) return;
     aborted = reason;
     appendStatusRaw(journalPath, TASK_STATUS.FAILED, reason);
     stopTimers();
+    // Journal ditulis dan di-flush SEBELUM proses dibunuh.
+    closeAttempt(status, exitCode, reason);
     process.stderr.write(`[error] ${reason}\n`);
     const payload = {
       ok: false,
-      exitCode: 1,
+      exitCode,
       reason,
       status: TASK_STATUS.FAILED,
+      attemptStatus: status,
       taskId,
       journal: journalPath,
       actions: actionCount,
       durationMs: Date.now() - started,
+      jobId: opts.jobId ?? null,
+      attemptNo,
     };
     if (opts.json) process.stdout.write(`${JSON.stringify(payload)}\n`);
     else process.stdout.write(`Task GAGAL: ${reason}\n`);
-    process.exit(1);
+    process.exit(exitCode);
   };
 
   // Headless tidak punya manusia. Aksi yang butuh approval → tolak, catat.
@@ -267,7 +361,10 @@ export async function runHeadless(opts: HeadlessOptions): Promise<HeadlessResult
     return { approved: false, condition: null };
   };
 
-  totalTimer = setTimeout(() => abort(`timeout: task melewati ${opts.timeoutSec}s`), opts.timeoutSec * 1000);
+  totalTimer = setTimeout(
+    () => abort(`timeout: task melewati ${opts.timeoutSec}s`, EXIT_TIMEOUT, 'timeout'),
+    opts.timeoutSec * 1000,
+  );
   watchdog = setInterval(() => {
     const idle = Date.now() - lastActionAt;
     if (idle > opts.noProgressSec * 1000) {
@@ -324,8 +421,11 @@ export async function runHeadless(opts: HeadlessOptions): Promise<HeadlessResult
 
   const ok = status === TASK_STATUS.COMPLETED;
   const reason = ok ? 'completed' : (firstLine(summary) || `status ${status ?? 'unknown'}`);
+  // Exit code diturunkan dari status journal, bukan dari jalur return:
+  // 0 hanya kalau journal benar-benar terminal `completed`.
+  const exitCode = ok ? 0 : 1;
   const result: HeadlessResult = {
-    exitCode: ok ? 0 : 1,
+    exitCode,
     ok,
     reason,
     status,
@@ -334,7 +434,14 @@ export async function runHeadless(opts: HeadlessOptions): Promise<HeadlessResult
     actions: state.actions.length,
     verified: state.verifiedCount,
     durationMs: Date.now() - started,
+    jobId: opts.jobId ?? null,
+    attemptNo,
+    attemptStatus: null,
   };
+  // Attempt ditutup dengan status turunan exit code — `finishAttempt` menolak
+  // 'succeeded' kalau exit code bukan 0, jadi "selesai palsu" gak bisa masuk DB.
+  closeAttempt(exitCode === 0 ? 'succeeded' : 'failed', exitCode, reason);
+  result.attemptStatus = attemptStatus;
   return result;
 }
 
@@ -343,9 +450,16 @@ function firstLine(text: string | null | undefined): string {
   return line ? line.trim() : '';
 }
 
-function fail(reason: string, status: string | null, taskId: string, journalPath: string, started: number): HeadlessResult {
+function fail(
+  reason: string,
+  status: string | null,
+  taskId: string,
+  journalPath: string,
+  started: number,
+  exitCode: number = 1,
+): HeadlessResult {
   return {
-    exitCode: 1,
+    exitCode,
     ok: false,
     reason,
     status,
