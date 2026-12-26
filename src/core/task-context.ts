@@ -46,9 +46,13 @@ export function createTaskContext({
   journalEnabled = true,
   journalDir,
   cwd = process.cwd(),
-  taskId = `t-${Date.now()}-${process.pid}`,
+  // M112: `kian run --headless` menetapkan taskId + folder journal lewat env
+  // supaya runner bisa membaca balik status terminal task yang baru dijalankan.
+  // Tanpa ini, journal ditulis ke nama acak dan exit code tidak bisa diverifikasi.
+  taskId = process.env.KIAN_TASK_ID || `t-${Date.now()}-${process.pid}`,
   workspaceRoot,
 }: CreateTaskContextInput = {}): TaskContext {
+  const resolvedJournalDir = journalDir || process.env.KIAN_JOURNAL_DIR || undefined;
   if (workspaceRoot) setWorkspaceRoot(workspaceRoot);
   const history: TaskHistoryItem[] = [];
   const contract: TaskContract = agentConfig && agentConfig.contractEnabled === false
@@ -59,7 +63,7 @@ export function createTaskContext({
   if (journalEnabled) {
     try {
       journal = createJournal({
-        ...(journalDir ? { dir: journalDir } : {}),
+        ...(resolvedJournalDir ? { dir: resolvedJournalDir } : {}),
         taskId,
         goal: instruction,
         status: TASK_STATUS.RUNNING,
