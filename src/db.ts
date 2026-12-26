@@ -77,6 +77,42 @@ export interface RunResult {
   lastInsertRowid: number | bigint;
 }
 
+// ── Jobs (M111) ─────────────────────────────────────────────────────────────
+// Job = kerjaan terjadwal yang PUNYA identitas tetap (mis. "pagi-triage").
+// Tiap kali job dijalankan lahir satu row di job_attempts. Attempt adalah unit
+// yang dicatat: mulai, selesai, exit code, ringkasan.
+//
+// Kenapa attempt dipisah dari job: idempotency. Kalau semuanya ditumpuk di satu
+// row job, retry dan run baru kelihatan sama, dan lo gak bisa jawab "pagi ini
+// sukses apa gagal". Kuncinya (job_id, attempt_no), bukan timestamp — dua run
+// yang lahir di detik yang sama tetap dua row berbeda, dan run yang di-retry
+// gak bisa nyamar jadi run baru.
+
+export type JobAttemptStatus = 'running' | 'succeeded' | 'failed' | 'timeout' | 'cancelled';
+
+export interface JobRow {
+  id: string;
+  name: string;
+  schedule: string | null;
+  command: string;
+  cwd: string | null;
+  enabled: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface JobAttemptRow {
+  id: number;
+  job_id: string;
+  attempt_no: number;
+  status: JobAttemptStatus;
+  started_at: string;
+  finished_at: string | null;
+  exit_code: number | null;
+  summary: string | null;
+  log_path: string | null;
+}
+
 // node:sqlite mengembalikan Record<string, SQLOutputValue> tanpa bentuk tetap.
 // Semua hasil query dilewatkan helper ini — satu tempat untuk cast via unknown.
 function asRows<T>(result: unknown): T[] { return result as T[]; }
@@ -190,6 +226,44 @@ function _open(): DatabaseSync {
     if (!snapCols.some(c => c.name === 'is_new_file')) {
       _db.exec("ALTER TABLE snapshots ADD COLUMN is_new_file INTEGER NOT NULL DEFAULT 0");
     }
+  }
+
+  // M111: jobs + job_attempts. Job itu identitas kerjaan, attempt itu satu
+  // eksekusi. UNIQUE(job_id, attempt_no) yang bikin retry gak bisa dobel:
+  // INSERT attempt kedua dengan nomor sama gagal di level DB, bukan di level
+  // kode yang bisa lupa ngecek.
+  if (!_db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='jobs';").get()) {
+    _db.exec(`
+      CREATE TABLE jobs (
+        id         TEXT PRIMARY KEY,
+        name       TEXT NOT NULL,
+        schedule   TEXT,
+        command    TEXT NOT NULL,
+        cwd        TEXT,
+        enabled    INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `);
+  }
+
+  if (!_db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='job_attempts';").get()) {
+    _db.exec(`
+      CREATE TABLE job_attempts (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        job_id      TEXT NOT NULL,
+        attempt_no  INTEGER NOT NULL,
+        status      TEXT NOT NULL,
+        started_at  TEXT NOT NULL DEFAULT (datetime('now')),
+        finished_at TEXT,
+        exit_code   INTEGER,
+        summary     TEXT,
+        log_path    TEXT,
+        UNIQUE (job_id, attempt_no),
+        FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
+      )
+    `);
+    _db.exec('CREATE INDEX IF NOT EXISTS idx_job_attempts_job ON job_attempts(job_id, attempt_no DESC)');
   }
 
   return _db;
@@ -475,4 +549,128 @@ export function getMemoryStats(): { decisions: number; learning: number; convers
 export function deleteThread(threadId: number): RunResult {
   const db = _open();
   return asRow<RunResult>(db.prepare(`DELETE FROM conversation_threads WHERE id = ?`).run(threadId));
+}
+
+// ── Jobs store (M111) ───────────────────────────────────────────────────────
+
+export interface UpsertJobInput {
+  id: string;
+  name?: string;
+  schedule?: string | null;
+  command: string;
+  cwd?: string | null;
+  enabled?: boolean;
+}
+
+/**
+ * Daftarkan job. Idempoten: id yang sama = update definisi, bukan row baru.
+ * Job pertama Agent K lahir dari sini — satu row tanpa daemon yang nungguin.
+ */
+export function upsertJob({ id, name, schedule = null, command, cwd = null, enabled = true }: UpsertJobInput): JobRow {
+  if (!id) throw new Error('upsertJob butuh id');
+  if (!command) throw new Error('upsertJob butuh command');
+  const db = _open();
+  db.prepare(`
+    INSERT INTO jobs (id, name, schedule, command, cwd, enabled)
+    VALUES (@id, @name, @schedule, @command, @cwd, @enabled)
+    ON CONFLICT(id) DO UPDATE SET
+      name       = excluded.name,
+      schedule   = excluded.schedule,
+      command    = excluded.command,
+      cwd        = excluded.cwd,
+      enabled    = excluded.enabled,
+      updated_at = datetime('now')
+  `).run({
+    id,
+    name: name || id,
+    schedule: schedule || null,
+    command,
+    cwd: cwd || null,
+    enabled: enabled ? 1 : 0,
+  });
+  return asRow<JobRow>(db.prepare('SELECT * FROM jobs WHERE id = ?').get(id));
+}
+
+export function getJob(id: string): JobRow | undefined {
+  return asRow<JobRow | undefined>(_open().prepare('SELECT * FROM jobs WHERE id = ?').get(id));
+}
+
+export function listJobs(): JobRow[] {
+  return asRows<JobRow>(_open().prepare('SELECT * FROM jobs ORDER BY id ASC').all());
+}
+
+/**
+ * Buka attempt baru untuk sebuah job.
+ *
+ * Nomor attempt dihitung di dalam INSERT (COALESCE(MAX)+1), bukan di JS —
+ * supaya dua proses yang start barengan gak dapat nomor yang sama. Kalau
+ * tetap tabrakan, UNIQUE(job_id, attempt_no) yang nolak, dan caller yang
+ * gagal insert tahu bahwa run ini duplikat (harus baca attempt yang ada,
+ * bukan bikin yang baru).
+ */
+export function startAttempt(jobId: string, logPath: string | null = null): JobAttemptRow {
+  const db = _open();
+  const job = getJob(jobId);
+  if (!job) throw new Error(`job tidak dikenal: ${jobId}`);
+  db.prepare(`
+    INSERT INTO job_attempts (job_id, attempt_no, status, started_at, log_path)
+    SELECT @jobId, COALESCE(MAX(attempt_no), 0) + 1, 'running', datetime('now'), @logPath
+    FROM job_attempts WHERE job_id = @jobId
+  `).run({ jobId, logPath });
+  return asRow<JobAttemptRow>(db.prepare(`
+    SELECT * FROM job_attempts WHERE job_id = ? ORDER BY attempt_no DESC LIMIT 1
+  `).get(jobId));
+}
+
+export interface FinishAttemptInput {
+  jobId: string;
+  attemptNo: number;
+  status: JobAttemptStatus;
+  /** Exit code dari hasil run. null = proses dibunuh / gak pernah kelar. */
+  exitCode: number | null;
+  summary?: string | null;
+}
+
+/**
+ * Tutup attempt dengan hasil apa adanya.
+ *
+ * Aturan yang ditegakkan di sini, bukan di pemanggil: status 'succeeded'
+ * WAJIB exit_code 0. Kalau enggak, insert ditolak. Ini yang bikin "selesai"
+ * palsu gak bisa masuk DB walaupun ada try/catch yang salah tutup error.
+ */
+export function finishAttempt({ jobId, attemptNo, status, exitCode, summary = null }: FinishAttemptInput): JobAttemptRow {
+  if (status === 'succeeded' && exitCode !== 0) {
+    throw new Error(`attempt ${jobId}#${attemptNo} gak boleh 'succeeded' dengan exit code ${exitCode}`);
+  }
+  const db = _open();
+  const res = db.prepare(`
+    UPDATE job_attempts
+       SET status = @status,
+           exit_code = @exitCode,
+           summary = @summary,
+           finished_at = datetime('now')
+     WHERE job_id = @jobId AND attempt_no = @attemptNo
+  `).run({
+    jobId,
+    attemptNo,
+    status,
+    exitCode: exitCode === null || exitCode === undefined ? null : exitCode,
+    summary: summary || null,
+  });
+  if (!res.changes) throw new Error(`attempt tidak ketemu: ${jobId}#${attemptNo}`);
+  return asRow<JobAttemptRow>(db.prepare(
+    'SELECT * FROM job_attempts WHERE job_id = ? AND attempt_no = ?'
+  ).get(jobId, attemptNo));
+}
+
+export function getAttempts(jobId: string, limit: number = 10): JobAttemptRow[] {
+  return asRows<JobAttemptRow>(_open().prepare(`
+    SELECT * FROM job_attempts WHERE job_id = ? ORDER BY attempt_no DESC LIMIT ?
+  `).all(jobId, limit));
+}
+
+export function getLatestAttempt(jobId: string): JobAttemptRow | undefined {
+  return asRow<JobAttemptRow | undefined>(_open().prepare(`
+    SELECT * FROM job_attempts WHERE job_id = ? ORDER BY attempt_no DESC LIMIT 1
+  `).get(jobId));
 }
