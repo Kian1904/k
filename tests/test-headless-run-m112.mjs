@@ -19,13 +19,18 @@ function check(label, fn) {
   try { fn(); pass++; console.log(`  PASS ${label}`); }
   catch (err) { fail++; console.log(`  FAIL ${label}: ${err.message}`); }
 }
-function run(args) {
+function run(args, timeoutMs = 10_000) {
   try {
-    const stdout = execFileSync(CLI, args, {
+    // Windows tidak bisa mengeksekusi file ber-shebang (`#!/usr/bin/env node`)
+    // sebagai program — spawn('bin/kian') langsung ENOENT/EINVAL. Jalankan
+    // lewat node yang sedang dipakai, dengan path CLI sebagai argumen pertama.
+    // Ini bukan cuma soal Windows: jalur yang sama dipakai di semua OS, jadi
+    // tidak ada cabang "kalau windows".
+    const stdout = execFileSync(process.execPath, [CLI, ...args], {
       cwd: ROOT,
       env: { ...process.env, HOME },
       encoding: 'utf8',
-      timeout: 10_000,
+      timeout: timeoutMs,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     return { code: 0, stdout, stderr: '' };

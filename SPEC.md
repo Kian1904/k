@@ -3112,3 +3112,30 @@ sebagian. Sisa yang masih nyangkut:
 **Tes baru:** `tests/test-command-surface-m110.mjs` (29 assert) — ngunci supaya
 `/connect` gak balik, registry tetap urut abjad, SLASH_COMMANDS = registry,
 completer jalan, dan metadata auth catalog tidak hilang.
+
+## M112 — Headless wired ke job journal (exit code jujur, timeout 124)
+
+`kian run --headless` sekarang mencatat attempt ke tabel `jobs`/`job_attempts`
+milik Theo (M111) — bukan dua sistem terpisah lagi.
+
+**Exit code:**
+- `0` task selesai (journal terminal `completed`)
+- `1` gagal / dibatalkan / no-progress (alasan di stderr)
+- `2` argumen salah / `--cwd` tidak ada (tidak ada attempt dibuka)
+- `124` timeout (konvensi GNU timeout) — kelas sendiri, status attempt `timeout`
+
+**Yang berubah:**
+- `src/run-headless.ts`: `--job <id>` (opsional) + `--job-name`, `--job-schedule`.
+  Attempt dibuka sebelum task jalan, ditutup sesudah journal ditulis. Exit code
+  diturunkan dari status journal, bukan dari jalur return.
+- Timeout watchdog: exit 124 + attempt `timeout` (bukan `failed`), journal
+  di-flush sebelum proses dibunuh.
+- `--cwd` tidak ada → exit 2 dan **tidak** membuka attempt (masalah konfigurasi,
+  bukan kegagalan kerja).
+- `src/config-store.ts`: `KIAN_CONFIG_LOCAL` override path config.local (test).
+- `src/providers-registry.ts`: `KIAN_SETTINGS` override path .settings.json (test).
+
+**Tes baru:** `tests/test-headless-jobs-e2e-m112.mjs` (4 kasus, provider palsu
+lokal `tests/helpers/fake-provider.mjs`): sukses exit 0 + attempt succeeded,
+timeout exit 124 + attempt timeout, cwd salah exit 2 tanpa attempt, dan tidak
+ada attempt `succeeded` dengan exit_code != 0.

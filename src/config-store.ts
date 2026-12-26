@@ -31,7 +31,9 @@ const __dirname = path.dirname(__filename);
 //   1. config.local.yaml  → config LOKAL user (gitignored, isi sebenarnya)
 //   2. config.yaml        → template/repo (default, ke-commit)
 // Kalau keduanya ada, local menang per-key.
-export const CONFIG_LOCAL_PATH = path.join(__dirname, '..', 'config.local.yaml');
+export const CONFIG_LOCAL_PATH = process.env.KIAN_CONFIG_LOCAL
+  ? path.resolve(process.env.KIAN_CONFIG_LOCAL)
+  : path.join(__dirname, '..', 'config.local.yaml');
 const CONFIG_PATH = path.join(__dirname, '..', 'config.yaml');
 const CONFIG_TEMPLATE_PATH = path.join(__dirname, '..', 'config.template.yaml');
 // Urutan merge: template (default) → config.yaml → config.local.yaml.

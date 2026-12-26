@@ -11,7 +11,11 @@ import { isBlacklisted, readBlacklistConfig } from './core/model-blacklist.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = path.join(__dirname, '..'); // root repo (src/../ = root)
-const SETTINGS_PATH = path.join(CONFIG_DIR, '.settings.json');
+// KIAN_SETTINGS: override path buat test isolasi — tanpa ini test ikut makan
+// .settings.json user asli (dan provider mock sisa run sebelumnya).
+const SETTINGS_PATH = process.env.KIAN_SETTINGS
+  ? path.resolve(process.env.KIAN_SETTINGS)
+  : path.join(CONFIG_DIR, '.settings.json');
 
 export interface ProviderConfig {
   name: string;
