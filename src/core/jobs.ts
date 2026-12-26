@@ -1,0 +1,213 @@
+// M111: job runner minimal — satu attempt, satu exit code jujur.
+//
+// Kenapa modul ini ada, padahal tabelnya udah di db.ts:
+// exit code itu milik PROSES, bukan milik kode yang manggil proses. Kalau
+// angka yang dicatat berasal dari `try { ... } catch { exitCode = 0 }`, semua
+// kegagalan bakal kelihatan sukses. Jadi di sini exit code diambil langsung
+// dari hasil spawn (code / signal), dan status di DB diturunkan dari angka
+// itu — bukan sebaliknya.
+//
+// Belum ada daemon di sini. Ini cuma: bikin row, jalanin satu perintah,
+// tutup row. Penjadwalan nyusul sesudah ada data 2-3 pagi.
+//
+// Written by K' + theo (agent)
+
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { defaultJournalDir } from '../task-journal.ts';
+import {
+  getJob,
+  startAttempt,
+  finishAttempt,
+  upsertJob,
+  type JobAttemptRow,
+  type JobRow,
+  type UpsertJobInput,
+} from '../db.ts';
+
+/** Exit code konvensi timeout (dipakai GNU timeout). */
+export const EXIT_TIMEOUT = 124;
+
+/** Dianggap timeout kalau exit code-nya 124 atau prosesnya mati kena signal. */
+export function isTimeoutExit(exitCode: number | null, signal: string | null = null): boolean {
+  if (exitCode === EXIT_TIMEOUT) return true;
+  // Proses yang dibunuh watchdog gak punya exit code. Signal-nya yang jadi bukti.
+  return exitCode === null && signal !== null;
+}
+
+/**
+ * Terjemahkan hasil proses jadi status DB. Satu fungsi, satu tempat — supaya
+ * gak ada jalur lain yang bisa nyebut 'succeeded' tanpa exit 0.
+ */
+export function statusFromExit(exitCode: number | null, signal: string | null = null): 'succeeded' | 'failed' | 'timeout' {
+  if (isTimeoutExit(exitCode, signal)) return 'timeout';
+  return exitCode === 0 ? 'succeeded' : 'failed';
+}
+
+export interface RunJobOptions {
+  /** Batas waktu; lewat dari ini proses dibunuh dan dicatat timeout. */
+  timeoutMs?: number;
+  /** Batas jumlah byte output yang disimpan di ringkasan. */
+  maxSummaryBytes?: number;
+  /** Folder log per attempt. Default: ~/.kian_data/tasks. */
+  logDir?: string;
+}
+
+export interface RunJobResult {
+  job: JobRow;
+  attempt: JobAttemptRow;
+  exitCode: number | null;
+  signal: string | null;
+  timedOut: boolean;
+  logPath: string | null;
+  summary: string;
+}
+
+const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000;
+const DEFAULT_SUMMARY_BYTES = 4000;
+
+/**
+ * Kirim signal ke seluruh process group, bukan cuma ke shell.
+ *
+ * `shell: true` bikin perintah jalan di bawah /bin/sh. Kalau yang dibunuh cuma
+ * shell-nya, anak-anaknya (sleep, node, test runner) tetap hidup, tetap pegang
+ * stdout, dan event 'close' gak pernah nyala — timeout 400ms bisa makan 10
+ * detik dan log-nya gak pernah ke-flush. Karena itu spawn pakai `detached`,
+ * dan signal dikirim ke -pid (group).
+ */
+function signalTree(child: { pid?: number; kill: (sig: NodeJS.Signals) => boolean }, sig: NodeJS.Signals): void {
+  if (!child.pid) return;
+  if (process.platform === 'win32') {
+    try { child.kill(sig); } catch { /* sudah mati */ }
+    return;
+  }
+  try { process.kill(-child.pid, sig); } catch {
+    try { child.kill(sig); } catch { /* sudah mati */ }
+  }
+}
+
+function attemptLogPath(logDir: string, jobId: string, attemptNo: number): string {
+  const safe = String(jobId).replace(/[^A-Za-z0-9._-]/g, '_');
+  return path.join(logDir, `${safe}.${attemptNo}.log`);
+}
+
+/**
+ * Jalankan satu attempt untuk job yang sudah terdaftar.
+ *
+ * Kontrak:
+ * - exit code 0            → status 'succeeded'
+ * - exit code ≠ 0          → status 'failed'
+ * - dibunuh karena timeout → status 'timeout', exit code 124
+ * - proses mati kena signal → status 'timeout' kalau tanpa exit code
+ * - spawn gagal (ENOENT)   → status 'failed', exit code 127
+ *
+ * Log ditulis dan di-flush SEBELUM row ditutup, jadi kalau proses mati di
+ * tengah jalan, jejaknya udah ada di disk.
+ */
+export async function runJobOnce(jobId: string, options: RunJobOptions = {}): Promise<RunJobResult> {
+  const job = getJob(jobId);
+  if (!job) throw new Error(`job tidak dikenal: ${jobId}`);
+
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const maxSummaryBytes = options.maxSummaryBytes ?? DEFAULT_SUMMARY_BYTES;
+  const logDir = options.logDir || defaultJournalDir();
+  fs.mkdirSync(logDir, { recursive: true });
+
+  // Nomor attempt harus diketahui SEBELUM proses jalan (buat nama log), jadi
+  // row dibuka dulu, baru log path-nya diisi.
+  const opened = startAttempt(jobId, null);
+  const logPath = attemptLogPath(logDir, job.id, opened.attempt_no);
+  const logStream = fs.createWriteStream(logPath, { flags: 'a' });
+
+  let chunks: Buffer[] = [];
+  let timedOut = false;
+
+  const writeLog = (buf: Buffer): void => {
+    logStream.write(buf);
+    if (chunks.reduce((n, c) => n + c.length, 0) < maxSummaryBytes) chunks.push(buf);
+  };
+
+  const child = spawn(job.command, {
+    shell: true,
+    cwd: job.cwd || process.cwd(),
+    env: { ...process.env, KIAN_JOB_ID: job.id, KIAN_JOB_ATTEMPT: String(opened.attempt_no) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    // detached: proses dapat process group sendiri. Tanpa ini, kill cuma
+    // kena shell-nya, sementara anaknya (sleep, test runner) tetap hidup dan
+    // nahan stdout — proses "dibunuh" tapi attempt gak pernah kelar.
+    detached: process.platform !== 'win32',
+  });
+
+  let killTimer: NodeJS.Timeout | null = null;
+  if (timeoutMs > 0) {
+    killTimer = setTimeout(() => {
+      timedOut = true;
+      // SIGTERM dulu: kasih kesempatan proses nulis log terakhir. SIGKILL
+      // cadangan 3 detik kemudian kalau dia bandel.
+      signalTree(child, 'SIGTERM');
+      setTimeout(() => signalTree(child, 'SIGKILL'), 3000).unref?.();
+    }, timeoutMs);
+  }
+
+  child.stdout?.on('data', (d: Buffer) => writeLog(d));
+  child.stderr?.on('data', (d: Buffer) => writeLog(d));
+
+  const { code, signal } = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
+    child.on('error', (err: NodeJS.ErrnoException) => {
+      writeLog(Buffer.from(`spawn error: ${err.message}\n`));
+      resolve({ code: err.code === 'ENOENT' ? 127 : 126, signal: null });
+    });
+    child.on('close', (c, s) => resolve({ code: c, signal: s }));
+  });
+
+  if (killTimer) clearTimeout(killTimer);
+
+  // Flush log dulu, baru tutup row. Urutan ini disengaja: row yang udah
+  // 'finished' tapi log-nya belum kebaca itu jejak audit yang bohong.
+  await new Promise<void>((resolve) => logStream.end(resolve));
+
+  const effectiveExit = timedOut ? EXIT_TIMEOUT : code;
+  const status = statusFromExit(effectiveExit, signal);
+
+  let summary = Buffer.concat(chunks).toString('utf8').trim();
+  if (summary.length > maxSummaryBytes) summary = summary.slice(-maxSummaryBytes);
+  if (timedOut) summary = `[timeout setelah ${timeoutMs}ms]\n${summary}`.trim();
+  if (!summary) summary = `(tidak ada output) exit=${effectiveExit ?? 'null'} signal=${signal ?? 'null'}`;
+
+  const attempt = finishAttempt({
+    jobId: job.id,
+    attemptNo: opened.attempt_no,
+    status,
+    exitCode: effectiveExit,
+    summary,
+  });
+
+  return {
+    job,
+    attempt: { ...attempt, log_path: logPath },
+    exitCode: effectiveExit,
+    signal,
+    timedOut,
+    logPath,
+    summary,
+  };
+}
+
+/**
+ * Daftarkan job (idempoten) lalu jalankan satu attempt. Ini entry point yang
+ * dipakai buat job pertama jam 07:00 — belum ada cron, belum ada retry.
+ */
+export async function registerAndRun(
+  definition: UpsertJobInput,
+  options: RunJobOptions = {},
+): Promise<RunJobResult> {
+  upsertJob(definition);
+  return runJobOnce(definition.id, options);
+}
+
+/** Exit code proses ini kalau attempt-nya gagal — dipakai CLI buat propagate. */
+export function exitCodeForProcess(result: RunJobResult): number {
+  if (result.exitCode === null) return 1;
+  return result.exitCode;
+}
