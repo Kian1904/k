@@ -136,7 +136,16 @@ export function attemptLogPath(logDir: string, jobId: string, attemptNo: number)
  * - exit code ≠ 0          → status 'failed'
  * - dibunuh karena timeout → status 'timeout', exit code 124
  * - proses mati kena signal → status 'killed' (bukan timeout: itu signal dari luar)
- * - spawn gagal (ENOENT)   → status 'failed', exit code 127
+ * - command gak ketemu     → status 'failed', exit code dari shell (lihat catatan)
+ *
+ * Catatan soal command yang gak ada: kita spawn lewat shell (`shell: true`), jadi
+ * yang gagal adalah shell-nya, bukan spawn-nya. Event 'error' + ENOENT TIDAK
+ * pernah nyala di jalur ini — terbukti dari probe: `shell: false` memicu ENOENT,
+ * `shell: true` tidak, dan cuma keluar code 127 dari /bin/sh. Di Windows cmd.exe
+ * memberi angka lain (1). Karena itu exit code untuk "command tidak ditemukan"
+ * TIDAK dijanjikan angka tertentu lintas OS — yang dijanjikan hanya: non-zero,
+ * dan status 'failed'. Handler ENOENT di bawah tetap ada untuk kasus shell-nya
+ * sendiri yang hilang (mis. image minim tanpa /bin/sh).
  *
  * Log ditulis dan di-flush SEBELUM row ditutup, jadi kalau proses mati di
  * tengah jalan, jejaknya udah ada di disk.
