@@ -143,11 +143,18 @@ await check('proses dibunuh signal dari luar dicatat killed, BUKAN timeout', asy
   assert.match(res.summary, /signal/i);
 });
 
-await check('command gak ada: exit 127, status failed', async () => {
+await check('command gak ada: non-zero, status failed (angka beda per OS)', async () => {
   upsertJob({ id: 'job-missing', command: CMD_MISSING });
   const res = await runJobOnce('job-missing', { logDir, timeoutMs: 20000 });
-  assert.equal(res.exitCode, 127);
+  // JANGAN assert 127. Kita spawn lewat shell, jadi yang gagal adalah shell-nya:
+  // /bin/sh memberi 127, cmd.exe memberi 1. Angka itu milik shell, bukan kontrak
+  // kita. Yang benar-benar dijanjikan: non-zero + status 'failed' + alasannya
+  // kelihatan di log. Assertion "127" di sini cuma lulus di Unix dan bikin CI
+  // Windows merah karena alasan yang salah.
+  assert.notEqual(res.exitCode, 0, 'command gak ada harus non-zero');
   assert.equal(res.attempt.status, 'failed');
+  assert.match(res.summary, /not found|tidak ditemukan|gak|tidak dikenal|bukan perintah/i,
+    `log harus menyebut command-nya gak ketemu, dapat: ${res.summary}`);
 });
 
 await check('riwayat attempt lengkap dan berurutan', async () => {
