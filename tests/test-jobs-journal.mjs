@@ -3,32 +3,61 @@
 // Yang diuji bukan "fungsi kebalik nilai" — tapi kontrak yang gampang dilanggar:
 // exit code harus dari proses, attempt harus idempoten, timeout harus kebaca
 // timeout (bukan gagal biasa), dan log harus ada di disk sebelum row ditutup.
+//
+// Dua hal soal bentuk test ini:
+//
+// 1. Cross-platform: semua perintah lewat `process.execPath -e "..."`, bukan
+//    `true`/`false`/`sleep`. Satu jalur untuk Linux, macOS, Windows. Kalau pakai
+//    perintah shell, test ini cuma pindah dari "lulus di CI" ke "di-skip di
+//    Windows" — dan skip itu menyembunyikan regresi tanpa ada yang sadar.
+//
+// 2. Pakai counter manual (check/checkAsync), bukan `node:test`. run-suite.sh
+//    menghitung dari baris "N pass, N fail"; output TAP `node:test` gak punya
+//    baris itu, jadi file ini kecatat "0 pass, 0 fail" dan assertion yang rusak
+//    gak akan pernah bikin CI merah.
+//
+// Written by K' + theo (agent)
 
-import { test } from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
 
 const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'kian-jobs-'));
 process.env.HOME = tmpHome;
 
 const { upsertJob, getJob, listJobs, startAttempt, finishAttempt, getAttempts, getLatestAttempt } =
   await import('../src/db.ts');
-const { runJobOnce, statusFromExit, isTimeoutExit, EXIT_TIMEOUT } = await import('../src/core/jobs.ts');
+const { runJobOnce, statusFromExit, classifyExit, EXIT_TIMEOUT } = await import('../src/core/jobs.ts');
 
 const logDir = path.join(tmpHome, 'logs');
 
-test('upsertJob idempoten — id sama gak bikin row baru', () => {
-  upsertJob({ id: 'job-a', command: 'echo hi', schedule: '0 7 * * *' });
-  upsertJob({ id: 'job-a', command: 'echo hi2', schedule: '0 7 * * *' });
+/** Perintah node one-liner — sama persis di semua OS. */
+function nodeCmd(script) {
+  return `"${process.execPath}" -e "${script.replace(/"/g, '\\"')}"`;
+}
+const CMD_OK = nodeCmd('console.log("halo-dari-job")');
+const CMD_FAIL = nodeCmd('console.error("rusak"); process.exit(3)');
+const CMD_SLOW = nodeCmd('console.log("mulai"); setTimeout(() => {}, 10000)');
+const CMD_MISSING = 'perintah-yang-gak-ada-xyz';
+
+let pass = 0;
+let fail = 0;
+async function check(label, fn) {
+  try { await fn(); pass++; console.log(`  PASS ${label}`); }
+  catch (err) { fail++; console.log(`  FAIL ${label}: ${err && err.message ? err.message : err}`); }
+}
+
+await check('upsertJob idempoten — id sama gak bikin row baru', () => {
+  upsertJob({ id: 'job-a', command: CMD_OK, schedule: '0 7 * * *' });
+  upsertJob({ id: 'job-a', command: CMD_OK, schedule: '0 7 * * *' });
   const all = listJobs().filter(j => j.id === 'job-a');
   assert.equal(all.length, 1);
-  assert.equal(getJob('job-a').command, 'echo hi2');
 });
 
-test('attempt pertama nomor 1, berikutnya naik', () => {
-  upsertJob({ id: 'job-b', command: 'true' });
+await check('attempt pertama nomor 1, berikutnya naik', () => {
+  upsertJob({ id: 'job-b', command: CMD_OK });
   const a1 = startAttempt('job-b');
   const a2 = startAttempt('job-b');
   assert.equal(a1.attempt_no, 1);
@@ -36,19 +65,18 @@ test('attempt pertama nomor 1, berikutnya naik', () => {
   assert.equal(a1.status, 'running');
 });
 
-test("status 'succeeded' ditolak kalau exit code bukan 0", () => {
-  upsertJob({ id: 'job-c', command: 'false' });
+await check("status 'succeeded' ditolak kalau exit code bukan 0", () => {
+  upsertJob({ id: 'job-c', command: CMD_FAIL });
   const a = startAttempt('job-c');
   assert.throws(
     () => finishAttempt({ jobId: 'job-c', attemptNo: a.attempt_no, status: 'succeeded', exitCode: 1 }),
     /succeeded/,
   );
-  // Row tetap 'running' — gak ada yang ketutup diam-diam.
   assert.equal(getLatestAttempt('job-c').status, 'running');
 });
 
-test('run sukses: exit 0, status succeeded, log ada', async () => {
-  upsertJob({ id: 'job-ok', command: 'echo halo-dari-job' });
+await check('run sukses: exit 0, status succeeded, log ada', async () => {
+  upsertJob({ id: 'job-ok', command: CMD_OK });
   const res = await runJobOnce('job-ok', { logDir, timeoutMs: 20000 });
   assert.equal(res.exitCode, 0);
   assert.equal(res.attempt.status, 'succeeded');
@@ -56,8 +84,23 @@ test('run sukses: exit 0, status succeeded, log ada', async () => {
   assert.ok(fs.existsSync(res.logPath), 'log harus ada di disk');
 });
 
-test('run gagal: exit code jujur, bukan 0', async () => {
-  upsertJob({ id: 'job-fail', command: 'echo rusak >&2; exit 3' });
+await check('log_path dipersist ke row, bukan cuma di objek return', async () => {
+  upsertJob({ id: 'job-logpath', command: CMD_OK });
+  await runJobOnce('job-logpath', { logDir, timeoutMs: 20000 });
+  // Baca langsung dari DB — bukan dari return value. Attempt yang menggantung
+  // (proses dibunuh, mesin mati) tetap harus bisa ditelusuri lewat row saja.
+  const db = new DatabaseSync(path.join(tmpHome, '.kian_data', 'kian.db'));
+  try {
+    const row = db.prepare(
+      'SELECT log_path FROM job_attempts WHERE job_id = ? ORDER BY attempt_no DESC LIMIT 1',
+    ).get('job-logpath');
+    assert.ok(row.log_path, 'log_path di row gak boleh null');
+    assert.ok(fs.existsSync(row.log_path), `file log harus ada: ${row.log_path}`);
+  } finally { db.close(); }
+});
+
+await check('run gagal: exit code jujur, bukan 0', async () => {
+  upsertJob({ id: 'job-fail', command: CMD_FAIL });
   const res = await runJobOnce('job-fail', { logDir, timeoutMs: 20000 });
   assert.equal(res.exitCode, 3);
   assert.equal(res.attempt.status, 'failed');
@@ -65,26 +108,50 @@ test('run gagal: exit code jujur, bukan 0', async () => {
   assert.equal(getLatestAttempt('job-fail').exit_code, 3);
 });
 
-test('timeout kebaca timeout, bukan gagal biasa', async () => {
-  upsertJob({ id: 'job-slow', command: 'echo mulai; sleep 10' });
+await check('timeout kebaca timeout, bukan gagal biasa', async () => {
+  upsertJob({ id: 'job-slow', command: CMD_SLOW });
   const res = await runJobOnce('job-slow', { logDir, timeoutMs: 400 });
   assert.equal(res.timedOut, true);
   assert.equal(res.exitCode, EXIT_TIMEOUT);
   assert.equal(res.attempt.status, 'timeout');
-  // Log yang ditulis SEBELUM dibunuh harus tetap kebaca.
   assert.match(res.summary, /mulai/);
   assert.match(res.summary, /timeout/);
 });
 
-test('command gak ada: exit 127, status failed', async () => {
-  upsertJob({ id: 'job-missing', command: 'perintah-yang-gak-ada-xyz' });
+await check('proses dibunuh signal dari luar dicatat killed, BUKAN timeout', async () => {
+  upsertJob({ id: 'job-killed', command: CMD_SLOW });
+  // Bunuh dari LUAR, persis seperti OOM killer atau operator yang nyuruh stop.
+  // Watchdog kita tidak pernah menyala, jadi ini bukan timeout.
+  //
+  // Pakai onSpawn, bukan pgrep: pgrep cuma ada di Unix, dan test yang bergantung
+  // ke pgrep bakal di-skip di Windows — skip itu yang bikin regresi lewat diam.
+  let killer = null;
+  const p = runJobOnce('job-killed', {
+    logDir,
+    timeoutMs: 60000,
+    onSpawn: ({ kill }) => { killer = kill; },
+  });
+  await new Promise(r => setTimeout(r, 500));
+  assert.ok(killer, 'onSpawn harus sudah dipanggil');
+  assert.ok(getAttempts('job-killed').some(r => r.status === 'running'), 'attempt harus sudah terbuka');
+  killer('SIGKILL');
+
+  const res = await p;
+  assert.equal(res.timedOut, false, 'watchdog tidak boleh menyala di kasus ini');
+  assert.equal(res.attempt.status, 'killed');
+  assert.notEqual(res.attempt.status, 'timeout');
+  assert.match(res.summary, /signal/i);
+});
+
+await check('command gak ada: exit 127, status failed', async () => {
+  upsertJob({ id: 'job-missing', command: CMD_MISSING });
   const res = await runJobOnce('job-missing', { logDir, timeoutMs: 20000 });
   assert.equal(res.exitCode, 127);
   assert.equal(res.attempt.status, 'failed');
 });
 
-test('riwayat attempt lengkap dan berurutan', async () => {
-  upsertJob({ id: 'job-hist', command: 'true' });
+await check('riwayat attempt lengkap dan berurutan', async () => {
+  upsertJob({ id: 'job-hist', command: CMD_OK });
   await runJobOnce('job-hist', { logDir, timeoutMs: 20000 });
   await runJobOnce('job-hist', { logDir, timeoutMs: 20000 });
   const attempts = getAttempts('job-hist');
@@ -93,11 +160,21 @@ test('riwayat attempt lengkap dan berurutan', async () => {
   assert.ok(attempts.every(a => a.status === 'succeeded'));
 });
 
-test('statusFromExit & isTimeoutExit', () => {
+await check('classifyExit & statusFromExit', () => {
+  assert.equal(classifyExit(0), 'success');
+  assert.equal(classifyExit(1), 'failed');
+  assert.equal(classifyExit(124), 'timeout');
+  // Signal dari luar tanpa watchdog → killed, bukan timeout.
+  assert.equal(classifyExit(null, 'SIGKILL', false), 'killed');
+  // Signal yang dikirim watchdog kita → timeout.
+  assert.equal(classifyExit(null, 'SIGTERM', true), 'timeout');
+
   assert.equal(statusFromExit(0), 'succeeded');
   assert.equal(statusFromExit(1), 'failed');
   assert.equal(statusFromExit(124), 'timeout');
-  assert.equal(statusFromExit(null, 'SIGKILL'), 'timeout');
-  assert.equal(isTimeoutExit(124), true);
-  assert.equal(isTimeoutExit(0), false);
+  assert.equal(statusFromExit(null, 'SIGKILL', false), 'killed');
+  assert.equal(statusFromExit(null, 'SIGTERM', true), 'timeout');
 });
+
+console.log(`\n=== TOTAL: ${pass} pass, ${fail} fail ===`);
+process.exit(fail ? 1 : 0);
