@@ -629,6 +629,12 @@ export interface FinishAttemptInput {
   /** Exit code dari hasil run. null = proses dibunuh / gak pernah kelar. */
   exitCode: number | null;
   summary?: string | null;
+  /**
+   * Path log attempt. Diisi di sini (bukan cuma di objek return) supaya row di
+   * DB benar-benar menunjuk ke jejak auditnya. Tanpa ini, `log_path` tetap null
+   * selamanya dan satu-satunya cara menemukan log adalah menebak nama file.
+   */
+  logPath?: string | null;
 }
 
 /**
@@ -638,7 +644,7 @@ export interface FinishAttemptInput {
  * WAJIB exit_code 0. Kalau enggak, insert ditolak. Ini yang bikin "selesai"
  * palsu gak bisa masuk DB walaupun ada try/catch yang salah tutup error.
  */
-export function finishAttempt({ jobId, attemptNo, status, exitCode, summary = null }: FinishAttemptInput): JobAttemptRow {
+export function finishAttempt({ jobId, attemptNo, status, exitCode, summary = null, logPath = null }: FinishAttemptInput): JobAttemptRow {
   if (status === 'succeeded' && exitCode !== 0) {
     throw new Error(`attempt ${jobId}#${attemptNo} gak boleh 'succeeded' dengan exit code ${exitCode}`);
   }
@@ -648,6 +654,7 @@ export function finishAttempt({ jobId, attemptNo, status, exitCode, summary = nu
        SET status = @status,
            exit_code = @exitCode,
            summary = @summary,
+           log_path = COALESCE(@logPath, log_path),
            finished_at = datetime('now')
      WHERE job_id = @jobId AND attempt_no = @attemptNo
   `).run({
@@ -656,6 +663,7 @@ export function finishAttempt({ jobId, attemptNo, status, exitCode, summary = nu
     status,
     exitCode: exitCode === null || exitCode === undefined ? null : exitCode,
     summary: summary || null,
+    logPath: logPath || null,
   });
   if (!res.changes) throw new Error(`attempt tidak ketemu: ${jobId}#${attemptNo}`);
   return asRow<JobAttemptRow>(db.prepare(

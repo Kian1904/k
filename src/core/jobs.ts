@@ -29,20 +29,32 @@ import {
 /** Exit code konvensi timeout (dipakai GNU timeout). */
 export const EXIT_TIMEOUT = 124;
 
-/** Dianggap timeout kalau exit code-nya 124 atau prosesnya mati kena signal. */
-export function isTimeoutExit(exitCode: number | null, signal: string | null = null): boolean {
-  if (exitCode === EXIT_TIMEOUT) return true;
-  // Proses yang dibunuh watchdog gak punya exit code. Signal-nya yang jadi bukti.
-  return exitCode === null && signal !== null;
+/** Dianggap timeout HANYA kalau exit code-nya 124 (watchdog kita bunuh proses). */
+export function isTimeoutExit(exitCode: number | null, _signal: string | null = null): boolean {
+  return exitCode === EXIT_TIMEOUT;
+}
+
+/**
+ * Proses yang mati kena signal DARI LUAR (bukan watchdog kita) bukan timeout.
+ * Bedanya penting: timeout = kerjaan belum kelar dan boleh di-retry; signal
+ * eksternal = ada yang sengaja menghentikan (operator, OOM killer, CI cancel).
+ * Mencatat yang kedua sebagai timeout bikin statistik retry bohong.
+ */
+export function externalSignalStatus(signal: string | null): 'cancelled' | null {
+  return signal === null ? null : 'cancelled';
 }
 
 /**
  * Terjemahkan hasil proses jadi status DB. Satu fungsi, satu tempat — supaya
  * gak ada jalur lain yang bisa nyebut 'succeeded' tanpa exit 0.
+ *
+ * Urutan: timeout (124) → exit code → signal eksternal → default gagal.
  */
-export function statusFromExit(exitCode: number | null, signal: string | null = null): 'succeeded' | 'failed' | 'timeout' {
-  if (isTimeoutExit(exitCode, signal)) return 'timeout';
-  return exitCode === 0 ? 'succeeded' : 'failed';
+export function statusFromExit(exitCode: number | null, signal: string | null = null): 'succeeded' | 'failed' | 'timeout' | 'cancelled' {
+  if (isTimeoutExit(exitCode)) return 'timeout';
+  if (exitCode === 0) return 'succeeded';
+  if (exitCode === null && signal !== null) return 'cancelled';
+  return 'failed';
 }
 
 export interface RunJobOptions {
@@ -87,7 +99,7 @@ function signalTree(child: { pid?: number; kill: (sig: NodeJS.Signals) => boolea
   }
 }
 
-function attemptLogPath(logDir: string, jobId: string, attemptNo: number): string {
+export function attemptLogPath(logDir: string, jobId: string, attemptNo: number): string {
   const safe = String(jobId).replace(/[^A-Za-z0-9._-]/g, '_');
   return path.join(logDir, `${safe}.${attemptNo}.log`);
 }
@@ -99,7 +111,7 @@ function attemptLogPath(logDir: string, jobId: string, attemptNo: number): strin
  * - exit code 0            → status 'succeeded'
  * - exit code ≠ 0          → status 'failed'
  * - dibunuh karena timeout → status 'timeout', exit code 124
- * - proses mati kena signal → status 'timeout' kalau tanpa exit code
+ * - proses mati kena signal eksternal → status 'cancelled', exit code null
  * - spawn gagal (ENOENT)   → status 'failed', exit code 127
  *
  * Log ditulis dan di-flush SEBELUM row ditutup, jadi kalau proses mati di
@@ -173,6 +185,9 @@ export async function runJobOnce(jobId: string, options: RunJobOptions = {}): Pr
   let summary = Buffer.concat(chunks).toString('utf8').trim();
   if (summary.length > maxSummaryBytes) summary = summary.slice(-maxSummaryBytes);
   if (timedOut) summary = `[timeout setelah ${timeoutMs}ms]\n${summary}`.trim();
+  // Signal dari luar = dihentikan pihak lain (operator/CI/OOM), bukan kerjaan
+  // yang belum kelar. Dicatat terpisah biar retry policy tidak salah kira.
+  else if (status === 'cancelled') summary = `[dihentikan signal ${signal}]\n${summary}`.trim();
   if (!summary) summary = `(tidak ada output) exit=${effectiveExit ?? 'null'} signal=${signal ?? 'null'}`;
 
   const attempt = finishAttempt({
@@ -181,6 +196,9 @@ export async function runJobOnce(jobId: string, options: RunJobOptions = {}): Pr
     status,
     exitCode: effectiveExit,
     summary,
+    // log_path WAJIB ikut ditutup di row. Sebelumnya cuma ditempel ke objek
+    // return, jadi row di DB tetap null dan log-nya jadi jejak yang hilang.
+    logPath,
   });
 
   return {

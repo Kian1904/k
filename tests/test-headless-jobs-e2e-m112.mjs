@@ -136,6 +136,11 @@ await checkAsync('success path exits 0 and records a succeeded attempt', async (
   assert.equal(rows[0].status, 'succeeded');
   assert.equal(rows[0].exit_code, 0);
   assert.ok(rows[0].finished_at, 'attempt harus ditutup');
+  // log_path harus benar-benar tersimpan di row — kalau cuma ada di objek
+  // return, jejak audit log-nya hilang begitu proses selesai.
+  assert.ok(typeof rows[0].log_path === 'string' && rows[0].log_path.length > 0,
+    `log_path tidak dipersist: ${rows[0].log_path}`);
+  assert.ok(fs.existsSync(rows[0].log_path), `log tidak ada di disk: ${rows[0].log_path}`);
 });
 
 // ── 2. TIMEOUT: exit 124, status 'timeout', bukan 'failed' ─────────────────
