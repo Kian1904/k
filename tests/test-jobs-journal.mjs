@@ -143,11 +143,24 @@ await check('proses dibunuh signal dari luar dicatat killed, BUKAN timeout', asy
   assert.match(res.summary, /signal/i);
 });
 
-await check('command gak ada: exit 127, status failed', async () => {
+await check('command gak ada: gagal dengan exit non-zero yang jujur, status failed', async () => {
   upsertJob({ id: 'job-missing', command: CMD_MISSING });
   const res = await runJobOnce('job-missing', { logDir, timeoutMs: 20000 });
-  assert.equal(res.exitCode, 127);
+
+  // Yang penting BUKAN angka pastinya, tapi tiga hal ini:
+  //   1. exit code non-zero (bukan 0 = bukan "selesai palsu")
+  //   2. status DB turun dari angka itu → 'failed'
+  //   3. kegagalannya kelihatan di log/summary, bukan hilang
+  //
+  // Angka pastinya beda per OS dan itu wajar: spawn pakai `shell: true`, jadi
+  // yang menolak adalah shell-nya, bukan spawn-nya. /bin/sh di Unix keluar 127
+  // ("command not found"), cmd.exe di Windows keluar 1. Event ENOENT tidak
+  // pernah nyala di dua-duanya. Ngunci 127 bikin test cuma hijau di Unix —
+  // gerbangnya bolong di Windows tanpa ada yang sadar.
+  assert.notEqual(res.exitCode, 0, 'command hilang tidak boleh exit 0');
   assert.equal(res.attempt.status, 'failed');
+  assert.match(res.summary, /not found|tidak (di)?kenal|not recognized/i,
+    `kegagalan command harus kelihatan di summary, dapat: ${JSON.stringify(res.summary.slice(0, 200))}`);
 });
 
 await check('riwayat attempt lengkap dan berurutan', async () => {
