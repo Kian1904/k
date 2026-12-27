@@ -36,8 +36,10 @@ import {
   upsertJob,
   startAttempt,
   finishAttempt,
+  setAttemptLogPath,
   type JobAttemptStatus,
 } from './db.ts';
+import { attemptLogPath } from './core/jobs.ts';
 
 /**
  * Exit code timeout — konvensi GNU `timeout(1)`. Beda dari 1 supaya pemanggil
@@ -262,10 +264,27 @@ export async function runHeadless(opts: HeadlessOptions): Promise<HeadlessResult
   // "succeeded" palsu.
   let attemptNo: number | null = null;
   let attemptStatus: JobAttemptStatus | null = null;
+  // Log attempt: jejak audit yang harus ada di disk DAN ditunjuk row DB.
+  // Sebelumnya runTask menulis journal (jsonl), tapi log attempt job tidak
+  // pernah dibuat — jadi log_path selalu null.
+  let attemptLog: string | null = null;
+  const logAttempt = (line: string): void => {
+    if (!attemptLog) return;
+    try { fs.appendFileSync(attemptLog, `${line}\n`); } catch { /* log gagal bukan alasan gagal task */ }
+  };
   const closeAttempt = (status: JobAttemptStatus, exitCode: number | null, summary: string): void => {
     if (attemptNo === null || !opts.jobId) return;
     try {
-      finishAttempt({ jobId: opts.jobId, attemptNo, status, exitCode, summary: summary.slice(0, 4000) });
+      // log_path sudah dipersist saat attempt dibuka (setAttemptLogPath), jadi
+      // di sini cukup menutup row — bukan mengisi path di akhir, karena attempt
+      // yang menggantung tidak pernah sampai ke sini.
+      finishAttempt({
+        jobId: opts.jobId,
+        attemptNo,
+        status,
+        exitCode,
+        summary: summary.slice(0, 4000),
+      });
       attemptStatus = status;
     } catch (err) {
       // DB gagal bukan alasan untuk bohong soal exit code.
@@ -283,6 +302,11 @@ export async function runHeadless(opts: HeadlessOptions): Promise<HeadlessResult
         cwd: opts.cwd ?? process.cwd(),
       });
       attemptNo = startAttempt(opts.jobId, null).attempt_no;
+      try { fs.mkdirSync(journalDir, { recursive: true }); } catch { /* sudah ada */ }
+      attemptLog = attemptLogPath(journalDir, opts.jobId, attemptNo);
+      // Persist SEGERA, sebelum task jalan: attempt yang menggantung harus tetap
+      // bisa ditelusuri ke log-nya dari DB saja.
+      setAttemptLogPath(opts.jobId, attemptNo, attemptLog);
       process.stderr.write(`[job] ${opts.jobId} attempt #${attemptNo}\n`);
     } catch (err) {
       // Job journal opsional: kalau DB rusak, task tetap harus jalan dan
@@ -299,9 +323,12 @@ export async function runHeadless(opts: HeadlessOptions): Promise<HeadlessResult
   process.env.KIAN_JOURNAL_DIR = journalDir;
   process.env.KIAN_TASK_SOURCE = 'programmatic';
 
-  // Semua output UI task → stderr. stdout cuma payload akhir.
+  // Semua output UI task → stderr. stdout cuma payload akhir. Baris yang sama
+  // juga masuk log attempt (kalau ada), supaya log itu rekaman nyata jalannya
+  // task — bukan file kosong yang cuma ditunjuk DB.
   setUiSink((kind: string, text: string) => {
     process.stderr.write(`[${kind}] ${text}\n`);
+    logAttempt(`${new Date().toISOString()} [${kind}] ${text}`);
   });
 
   let lastActionAt = Date.now();
@@ -326,6 +353,7 @@ export async function runHeadless(opts: HeadlessOptions): Promise<HeadlessResult
     if (aborted) return;
     aborted = reason;
     appendStatusRaw(journalPath, TASK_STATUS.FAILED, reason);
+    logAttempt(`${new Date().toISOString()} [abort] ${reason} (exit ${exitCode}, status ${status})`);
     stopTimers();
     // Journal ditulis dan di-flush SEBELUM proses dibunuh.
     closeAttempt(status, exitCode, reason);
@@ -424,6 +452,7 @@ export async function runHeadless(opts: HeadlessOptions): Promise<HeadlessResult
   // Exit code diturunkan dari status journal, bukan dari jalur return:
   // 0 hanya kalau journal benar-benar terminal `completed`.
   const exitCode = ok ? 0 : 1;
+  logAttempt(`${new Date().toISOString()} [result] ${ok ? 'SELESAI' : 'GAGAL'}: ${reason} (exit ${exitCode})`);
   const result: HeadlessResult = {
     exitCode,
     ok,

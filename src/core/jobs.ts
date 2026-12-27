@@ -123,7 +123,7 @@ function signalTree(child: { pid?: number; kill: (sig: NodeJS.Signals) => boolea
   }
 }
 
-function attemptLogPath(logDir: string, jobId: string, attemptNo: number): string {
+export function attemptLogPath(logDir: string, jobId: string, attemptNo: number): string {
   const safe = String(jobId).replace(/[^A-Za-z0-9._-]/g, '_');
   return path.join(logDir, `${safe}.${attemptNo}.log`);
 }
