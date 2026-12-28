@@ -18,7 +18,14 @@
 //
 // Written by K' + theo (agent)
 
-import { listJobs, getAttempts, reconcileStaleAttempts, type JobRow } from '../db.ts';
+import {
+  listJobs,
+  getAttempts,
+  reconcileStaleAttempts,
+  heartbeatAttempt,
+  heartbeatOwnedAttempts,
+  type JobRow,
+} from '../db.ts';
 import { runJobOnce, type RunJobResult } from './jobs.ts';
 
 /** Bidang cron yang didukung, dalam urutan: menit jam tanggal bulan hari. */
@@ -149,15 +156,22 @@ export interface SchedulerOptions {
   onSkip?: (info: { job: JobRow; slot: string; reason: string }) => void;
   /** Dipanggil dengan attempt yang ditutup saat reconcile start. */
   onReconcile?: (closed: Array<{ jobId: string; attemptNo: number }>) => void;
+  /** Interval detak kepemilikan attempt. Default 15 detik (sepertiga TTL reconcile). */
+  heartbeatMs?: number;
+  /** Override waktu untuk heartbeat — dipakai test. */
+  nowMs?: () => number;
 }
 
 export interface SchedulerHandle {
   stop: () => void;
-  /** Jalankan satu putaran pemeriksaan (dipakai test & `kian jobs run-due`). */
+  /** Jalankan satu putaran pemeriksaan (dipakai test & `kian daemon --once`). */
   tick: () => Promise<void>;
+  /** Segarkan heartbeat attempt milik proses ini sekarang juga. */
+  heartbeat: () => number;
 }
 
 const DEFAULT_TICK_MS = 20_000;
+const DEFAULT_HEARTBEAT_MS = 15_000;
 const DEFAULT_MAX_CATCH_UP_MS = 3 * 60 * 60 * 1000;
 
 /**
@@ -167,14 +181,29 @@ const DEFAULT_MAX_CATCH_UP_MS = 3 * 60 * 60 * 1000;
  */
 export function startScheduler(options: SchedulerOptions = {}): SchedulerHandle {
   const tickMs = options.tickMs ?? DEFAULT_TICK_MS;
+  const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   const now = options.now ?? (() => new Date());
   const maxCatchUpMs = options.maxCatchUpMs ?? DEFAULT_MAX_CATCH_UP_MS;
 
   let timer: ReturnType<typeof setInterval> | null = null;
+  let beatTimer: ReturnType<typeof setInterval> | null = null;
   let running = false;
+
+  // Detak kepemilikan. Dijalankan SEBELUM reconcile di bawah, dan tidak
+  // bergantung pada tick: attempt yang jalan 15 menit harus tetap terlihat
+  // hidup walau tick-nya sedang sibuk menunggu job selesai.
+  const heartbeat = (): number => {
+    try {
+      return heartbeatOwnedAttempts();
+    } catch {
+      return 0;
+    }
+  };
 
   // Reconcile SEKARANG, sebelum tick pertama: attempt 'running' yang tidak punya
   // proses harus ditutup jujur. Kalau tidak, laporan berbohong "masih jalan".
+  // Sejak M-lalu: reconcile tidak lagi menutup attempt yang PID-nya masih hidup
+  // — lihat reconcileStaleAttempts di db.ts.
   try {
     const closed = reconcileStaleAttempts();
     if (closed.length) {
@@ -248,9 +277,16 @@ export function startScheduler(options: SchedulerOptions = {}): SchedulerHandle 
   // Jangan tahan proses tetap hidup cuma karena penjadwal.
   (timer as unknown as { unref?: () => void }).unref?.();
 
+  beatTimer = setInterval(heartbeat, heartbeatMs);
+  (beatTimer as unknown as { unref?: () => void }).unref?.();
+
   return {
-    stop: () => { if (timer) clearInterval(timer); timer = null; },
+    stop: () => {
+      if (timer) clearInterval(timer); timer = null;
+      if (beatTimer) clearInterval(beatTimer); beatTimer = null;
+    },
     tick,
+    heartbeat,
   };
 }
 

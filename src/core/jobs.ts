@@ -241,7 +241,7 @@ export async function runJobOnce(jobId: string, options: RunJobOptions = {}): Pr
 
   // Nomor attempt harus diketahui SEBELUM proses jalan (buat nama log), jadi
   // row dibuka dulu, baru log path-nya diisi.
-  const opened = startAttempt(jobId, null, options.slot ?? null);
+  const opened = startAttempt(jobId, null, options.slot ?? null, process.pid);
   const logPath = attemptLogPath(logDir, job.id, opened.attempt_no);
   // Persist ke row SEKARANG, bukan cuma ditempel ke objek return: attempt yang
   // menggantung (mesin mati, proses dibunuh) tetap harus bisa ditelusuri ke
