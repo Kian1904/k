@@ -113,6 +113,18 @@ export interface JobAttemptRow {
   log_path: string | null;
   /** Slot jadwal yang memicu attempt ini (mis. "2026-12-28T07:00"), null kalau dijalankan manual. */
   slot: string | null;
+  /**
+   * PID proses yang memegang attempt ini. NULL = tidak diketahui (row lama,
+   * atau attempt yang dibuka tanpa PID).
+   */
+  pid: number | null;
+  /**
+   * Detak terakhir pemilik attempt (ISO, UTC). NULL = tidak diketahui.
+   * Dipakai reconcile: attempt yang heartbeat-nya basi dan PID-nya sudah mati
+   * baru boleh ditutup. Tanpa ini, daemon kedua menutup job yang masih hidup
+   * di daemon pertama.
+   */
+  heartbeat_at: string | null;
 }
 
 // node:sqlite mengembalikan Record<string, SQLOutputValue> tanpa bentuk tetap.
@@ -262,6 +274,8 @@ function _open(): DatabaseSync {
         summary     TEXT,
         log_path    TEXT,
         slot        TEXT,
+        pid         INTEGER,
+        heartbeat_at TEXT,
         UNIQUE (job_id, attempt_no),
         FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
       )
@@ -282,6 +296,23 @@ function _open(): DatabaseSync {
     const attCols = asRows<{ name?: string }>(_db.prepare("PRAGMA table_info(job_attempts)").all());
     if (!attCols.some(c => c.name === 'slot')) {
       _db.exec('ALTER TABLE job_attempts ADD COLUMN slot TEXT');
+    }
+    // Migrasi: kolom `pid` + `heartbeat_at`.
+    //
+    // Reconcile lama menutup SEMUA row 'running' tanpa nanya apa prosesnya masih
+    // hidup. Itu aman cuma selama satu daemon. Begitu ada dua (Termux + cron),
+    // daemon kedua nyala → row job yang sedang jalan di daemon pertama ditutup
+    // 'killed' → finishAttempt yang asli nanti gagal karena row-nya sudah
+    // ditutup duluan, dan laporannya bilang "dibunuh" padahal sukses.
+    //
+    // Dua kolom ini yang bikin reconcile bisa jujur: siapa pemiliknya (pid) dan
+    // kapan terakhir hidup (heartbeat_at). Row lama tetap NULL — untuk mereka
+    // berlaku aturan konservatif (lihat reconcileStaleAttempts).
+    if (!attCols.some(c => c.name === 'pid')) {
+      _db.exec('ALTER TABLE job_attempts ADD COLUMN pid INTEGER');
+    }
+    if (!attCols.some(c => c.name === 'heartbeat_at')) {
+      _db.exec('ALTER TABLE job_attempts ADD COLUMN heartbeat_at TEXT');
     }
   }
 
@@ -644,15 +675,20 @@ export function listJobs(): JobRow[] {
  * @throws kalau slot itu sudah pernah dipakai job ini. Pemanggil yang harus
  *   menangkapnya dan menganggapnya "sudah jalan", bukan error.
  */
-export function startAttempt(jobId: string, logPath: string | null = null, slot: string | null = null): JobAttemptRow {
+export function startAttempt(
+  jobId: string,
+  logPath: string | null = null,
+  slot: string | null = null,
+  ownerPid: number | null = null,
+): JobAttemptRow {
   const db = _open();
   const job = getJob(jobId);
   if (!job) throw new Error(`job tidak dikenal: ${jobId}`);
   db.prepare(`
-    INSERT INTO job_attempts (job_id, attempt_no, status, started_at, log_path, slot)
-    SELECT @jobId, COALESCE(MAX(attempt_no), 0) + 1, 'running', datetime('now'), @logPath, @slot
+    INSERT INTO job_attempts (job_id, attempt_no, status, started_at, log_path, slot, pid, heartbeat_at)
+    SELECT @jobId, COALESCE(MAX(attempt_no), 0) + 1, 'running', datetime('now'), @logPath, @slot, @pid, datetime('now')
     FROM job_attempts WHERE job_id = @jobId
-  `).run({ jobId, logPath, slot });
+  `).run({ jobId, logPath, slot, pid: ownerPid ?? null });
   return asRow<JobAttemptRow>(db.prepare(`
     SELECT * FROM job_attempts WHERE job_id = ? ORDER BY attempt_no DESC LIMIT 1
   `).get(jobId));
@@ -669,22 +705,124 @@ export function startAttempt(jobId: string, logPath: string | null = null, slot:
  * Tidak ada cara kita tahu exit code-nya, jadi ditulis null + alasan jelas —
  * bukan dikarang 0, bukan ditebak 1.
  */
-export function reconcileStaleAttempts(reason: string = 'scheduler start: proses tidak lagi hidup'): JobAttemptRow[] {
+export interface ReconcileOptions {
+  /** Umur heartbeat yang dianggap basi. Default 3× tick scheduler (60 detik). */
+  heartbeatTtlMs?: number;
+  /** Override "pid ini masih hidup?" — dipakai test supaya tidak bergantung proses nyata. */
+  isAlive?: (pid: number) => boolean;
+  /** Waktu acuan. Default sekarang. */
+  now?: () => number;
+}
+
+const DEFAULT_HEARTBEAT_TTL_MS = 60_000;
+
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    // EPERM = prosesnya ada tapi bukan milik kita. Itu tetap "hidup".
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/**
+ * Tutup attempt yang masih 'running' padahal pemiliknya sudah tidak ada.
+ *
+ * Dipanggil saat scheduler start. Proses yang mati di tengah (mesin mati,
+ * Termux dibunuh Android, SIGKILL) meninggalkan row 'running' selamanya. Itu
+ * kebohongan yang sama kelasnya dengan "selesai palsu", cuma arahnya kebalik:
+ * laporan bilang masih jalan padahal sudah tidak ada apa-apa.
+ *
+ * ATURAN KEPEMILIKAN (sejak daemon bisa jalan lebih dari satu):
+ * attempt hanya ditutup kalau pemiliknya benar-benar hilang, yaitu PID-nya
+ * sudah mati DAN heartbeat-nya basi. Kalau PID masih hidup, atau heartbeat-nya
+ * masih segar, row itu MILIK proses lain yang sedang bekerja — menyentuhnya
+ * berarti membunuh job yang sedang jalan dari jauh.
+ *
+ * Row lama tanpa PID (dibuat sebelum kolom ini ada) tidak punya cara untuk
+ * dibuktikan hidup, jadi diperlakukan sebagai yatim — sama seperti perilaku
+ * sebelumnya, tapi sekarang dengan alasan yang eksplisit.
+ *
+ * Tidak ada cara kita tahu exit code-nya, jadi ditulis null + alasan jelas —
+ * bukan dikarang 0, bukan ditebak 1.
+ */
+export function reconcileStaleAttempts(
+  reason: string = 'scheduler start: proses tidak lagi hidup',
+  options: ReconcileOptions = {},
+): JobAttemptRow[] {
   const db = _open();
+  const ttl = options.heartbeatTtlMs ?? DEFAULT_HEARTBEAT_TTL_MS;
+  const isAlive = options.isAlive ?? processAlive;
+  const nowMs = options.now ? options.now() : Date.now();
+
   const stale = asRows<JobAttemptRow>(db.prepare(
     "SELECT * FROM job_attempts WHERE status = 'running'",
   ).all());
-  for (const row of stale) {
+
+  const orphans = stale.filter((row) => {
+    // 1. Pemiliknya masih hidup → bukan urusan kita.
+    if (typeof row.pid === 'number' && isAlive(row.pid)) return false;
+    // 2. PID tidak diketahui: tidak bisa dibuktikan hidup → yatim.
+    if (row.pid === null || row.pid === undefined) return true;
+    // 3. PID mati, tapi heartbeat masih segar → beri kesempatan satu putaran
+    //    lagi. Proses bisa saja baru mati; menutup terlalu cepat bikin laporan
+    //    "dibunuh" untuk job yang sebenarnya baru saja sukses.
+    if (!row.heartbeat_at) return true;
+    const beatMs = Date.parse(row.heartbeat_at.replace(' ', 'T') + 'Z');
+    if (Number.isNaN(beatMs)) return true;
+    return nowMs - beatMs > ttl;
+  });
+
+  for (const row of orphans) {
     db.prepare(`
       UPDATE job_attempts
          SET status = 'killed',
              exit_code = NULL,
              summary = COALESCE(summary, @reason),
              finished_at = datetime('now')
-       WHERE id = @id
+       WHERE id = @id AND status = 'running'
     `).run({ id: row.id, reason });
   }
-  return stale;
+  return orphans;
+}
+
+/**
+ * Tulis detak pemilik attempt. Dipanggil berkala oleh scheduler/daemon.
+ *
+ * Kenapa perlu: reconcile memutuskan "pemiliknya masih ada atau tidak". PID saja
+ * tidak cukup — PID bisa dipakai ulang proses lain setelah pemilik asli mati.
+ * Heartbeat yang bergerak membuktikan ada yang benar-benar masih memegang row.
+ *
+ * Sengaja tidak menyentuh row yang sudah tidak 'running': attempt yang selesai
+ * tidak boleh terlihat hidup lagi hanya karena heartbeat telat datang.
+ */
+export function heartbeatAttempt(jobId: string, attemptNo: number, ownerPid: number | null = process.pid): number {
+  const res = _open().prepare(`
+    UPDATE job_attempts
+       SET heartbeat_at = datetime('now')
+     WHERE job_id = @jobId AND attempt_no = @attemptNo AND status = 'running'
+       AND (@pid IS NULL OR pid IS NULL OR pid = @pid)
+  `).run({ jobId, attemptNo, pid: ownerPid ?? null });
+  return Number(res.changes ?? 0);
+}
+
+/**
+ * Segarkan heartbeat SEMUA attempt yang dipegang proses ini.
+ *
+ * Dipakai daemon: satu panggilan per interval, tidak perlu tahu attempt mana
+ * yang sedang jalan. Yang penting buktinya bergerak — selama proses ini hidup
+ * dan memanggilnya, reconcile dari proses lain tidak akan menyentuh row-nya.
+ *
+ * Return jumlah row yang tersegarkan (0 = tidak ada job jalan, itu normal).
+ */
+export function heartbeatOwnedAttempts(ownerPid: number = process.pid): number {
+  const res = _open().prepare(`
+    UPDATE job_attempts
+       SET heartbeat_at = datetime('now')
+     WHERE status = 'running' AND pid = ?
+  `).run(ownerPid);
+  return Number(res.changes ?? 0);
 }
 
 export interface FinishAttemptInput {
@@ -714,7 +852,7 @@ export function finishAttempt({ jobId, attemptNo, status, exitCode, summary = nu
            exit_code = @exitCode,
            summary = @summary,
            finished_at = datetime('now')
-     WHERE job_id = @jobId AND attempt_no = @attemptNo
+     WHERE job_id = @jobId AND attempt_no = @attemptNo AND status = 'running'
   `).run({
     jobId,
     attemptNo,
@@ -722,7 +860,19 @@ export function finishAttempt({ jobId, attemptNo, status, exitCode, summary = nu
     exitCode: exitCode === null || exitCode === undefined ? null : exitCode,
     summary: summary || null,
   });
-  if (!res.changes) throw new Error(`attempt tidak ketemu: ${jobId}#${attemptNo}`);
+  if (!res.changes) {
+    // Row sudah bukan 'running': ditutup reconcile, atau attempt-nya tidak ada.
+    // Menimpa row yang sudah ditutup bikin laporan bisa berubah dari "dibunuh"
+    // jadi "sukses" setelah kejadian — audit trail yang bisa di-rewrite sama
+    // saja tidak ada. Jadi ditolak, dengan isi row sekarang disebut jelas.
+    const current = asRow<JobAttemptRow | undefined>(db.prepare(
+      'SELECT * FROM job_attempts WHERE job_id = ? AND attempt_no = ?'
+    ).get(jobId, attemptNo));
+    if (!current) throw new Error(`attempt tidak ketemu: ${jobId}#${attemptNo}`);
+    throw new Error(
+      `attempt ${jobId}#${attemptNo} sudah ditutup sebagai '${current.status}' — tidak bisa diubah jadi '${status}'`,
+    );
+  }
   return asRow<JobAttemptRow>(db.prepare(
     'SELECT * FROM job_attempts WHERE job_id = ? AND attempt_no = ?'
   ).get(jobId, attemptNo));

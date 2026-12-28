@@ -302,7 +302,7 @@ export async function runHeadless(opts: HeadlessOptions): Promise<HeadlessResult
         command: `kian run --headless --task ${JSON.stringify(opts.instruction)}`,
         cwd: opts.cwd ?? process.cwd(),
       });
-      attemptNo = startAttempt(opts.jobId, null, slot).attempt_no;
+      attemptNo = startAttempt(opts.jobId, null, slot, process.pid).attempt_no;
       try { fs.mkdirSync(journalDir, { recursive: true }); } catch { /* sudah ada */ }
       attemptLog = attemptLogPath(journalDir, opts.jobId, attemptNo);
       // Persist SEGERA, sebelum task jalan: attempt yang menggantung harus tetap
