@@ -15,7 +15,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { defaultJournalDir } from '../task-journal.ts';
 import {
   getJob,
@@ -54,6 +54,14 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
  * spawn dengan cwd di folder temp), jadi kita pakai jalur yang sama.
  */
 const TSX_REGISTER = path.join(REPO_ROOT, 'bin', 'tsx-register.mjs');
+
+/**
+ * `--import` di Windows menolak path mentah (`C:\...`) — Node memperlakukannya
+ * sebagai specifier, bukan file. Harus URL `file://`. `bin/kian` sudah pakai
+ * `pathToFileURL()` untuk alasan yang sama; ini kasus yang sama, di argumen
+ * berbeda, dan cuma kelihatan di Windows.
+ */
+const TSX_REGISTER_URL = pathToFileURL(TSX_REGISTER).href;
 
 /**
  * Perintah yang dijalankan sebuah job.
@@ -361,7 +369,7 @@ async function runJobViaHeadless(
 
   const child = spawn(process.execPath, [
     // Loader absolut: `--import tsx` (bare) di-resolve dari cwd job, bukan repo.
-    '--import', TSX_REGISTER,
+    '--import', TSX_REGISTER_URL,
     path.join(REPO_ROOT, 'bin', 'kian'),
     'run', '--headless',
     '--task', instruction,
