@@ -29,7 +29,8 @@ process.env.HOME = tmpHome;
 
 const { upsertJob, getJob, listJobs, startAttempt, finishAttempt, getAttempts, getLatestAttempt } =
   await import('../src/db.ts');
-const { runJobOnce, statusFromExit, classifyExit, EXIT_TIMEOUT } = await import('../src/core/jobs.ts');
+const { runJobOnce, statusFromExit, classifyExit, parseJobCommand, EXIT_TIMEOUT } =
+  await import('../src/core/jobs.ts');
 
 const logDir = path.join(tmpHome, 'logs');
 
@@ -187,6 +188,43 @@ await check('classifyExit & statusFromExit', () => {
   assert.equal(statusFromExit(124), 'timeout');
   assert.equal(statusFromExit(null, 'SIGKILL', false), 'killed');
   assert.equal(statusFromExit(null, 'SIGTERM', true), 'timeout');
+});
+
+// ── Satu jalur: job → `kian run --headless` ────────────────────────────────
+// Sebelum ini, job runner spawn shell sendiri dan melewati kontrak journal.
+// Job jalan, tapi journal task kosong — jadi "exit 0 hanya kalau journal
+// completed" tidak berlaku untuk job. Justru job yang paling butuh bukti.
+
+await check('parseJobCommand: kian run → instruksi, bukan perintah shell', () => {
+  assert.deepEqual(parseJobCommand('kian run --headless --task "cek repo"'), { instruction: 'cek repo' });
+  assert.deepEqual(parseJobCommand("kian run --headless 'cek repo'"), { instruction: 'cek repo' });
+  // Format lama (perintah shell bebas) tetap jalan apa adanya.
+  assert.deepEqual(parseJobCommand('npm test'), { shellCommand: 'npm test' });
+  assert.deepEqual(parseJobCommand('echo halo'), { shellCommand: 'echo halo' });
+});
+
+await check('job lewat kian run menghasilkan journal task (satu jalur, bukan dua)', async () => {
+  // Job didefinisikan sebagai instruksi kian run — bukan perintah shell.
+  // Kalau jalur masih dobel, attempt kecatat TAPI journal task kosong.
+  upsertJob({
+    id: 'job-headless-path',
+    command: 'kian run --headless --task "baca package.json lalu sebutkan version"',
+    cwd: process.cwd(),
+  });
+  const res = await runJobOnce('job-headless-path', { logDir, timeoutMs: 120_000 });
+
+  // Provider di mesin test bisa mati; yang diuji bukan suksesnya task, tapi
+  // bahwa jalur headless benar-benar dipakai dan journal-nya lahir.
+  assert.equal(typeof res.exitCode, 'number', 'exit code harus angka dari hasil run');
+  const latest = getLatestAttempt('job-headless-path');
+  assert.ok(latest, 'attempt harus tercatat');
+  assert.notEqual(latest.status, 'running', 'attempt harus ditutup');
+
+  // Bukti jalur tunggal: journal task harus ada di folder yang sama.
+  const journals = fs.readdirSync(logDir).filter(f => f.endsWith('.jsonl'));
+  assert.ok(journals.length > 0, 'journal task harus lahir lewat runHeadless');
+  const entries = fs.readFileSync(path.join(logDir, journals[0]), 'utf8').trim().split('\n');
+  assert.ok(entries.length > 0, 'journal harus berisi entry task_start');
 });
 
 console.log(`\n=== TOTAL: ${pass} pass, ${fail} fail ===`);
