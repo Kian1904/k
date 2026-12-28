@@ -88,7 +88,7 @@ export interface RunResult {
 // yang lahir di detik yang sama tetap dua row berbeda, dan run yang di-retry
 // gak bisa nyamar jadi run baru.
 
-export type JobAttemptStatus = 'running' | 'succeeded' | 'failed' | 'timeout' | 'cancelled';
+export type JobAttemptStatus = 'running' | 'succeeded' | 'failed' | 'timeout' | 'killed' | 'cancelled';
 
 export interface JobRow {
   id: string;
@@ -667,6 +667,21 @@ export function getAttempts(jobId: string, limit: number = 10): JobAttemptRow[] 
   return asRows<JobAttemptRow>(_open().prepare(`
     SELECT * FROM job_attempts WHERE job_id = ? ORDER BY attempt_no DESC LIMIT ?
   `).all(jobId, limit));
+}
+
+/**
+ * Simpan log path ke row attempt.
+ *
+ * Dipanggil SEGERA setelah attempt dibuka, sebelum proses jalan. Nomor attempt
+ * baru diketahui dari hasil INSERT, jadi path-nya belum bisa ikut di INSERT
+ * pertama — tapi kalau baru diisi saat attempt ditutup, attempt yang menggantung
+ * (proses dibunuh, mesin mati) kehilangan satu-satunya petunjuk ke log-nya.
+ * Diisi di awal, row yang masih 'running' pun tetap bisa ditelusuri.
+ */
+export function setAttemptLogPath(jobId: string, attemptNo: number, logPath: string): void {
+  _open().prepare(`
+    UPDATE job_attempts SET log_path = ? WHERE job_id = ? AND attempt_no = ?
+  `).run(logPath, jobId, attemptNo);
 }
 
 export function getLatestAttempt(jobId: string): JobAttemptRow | undefined {

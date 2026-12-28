@@ -20,6 +20,7 @@ import {
   getJob,
   startAttempt,
   finishAttempt,
+  setAttemptLogPath,
   upsertJob,
   type JobAttemptRow,
   type JobRow,
@@ -29,20 +30,49 @@ import {
 /** Exit code konvensi timeout (dipakai GNU timeout). */
 export const EXIT_TIMEOUT = 124;
 
-/** Dianggap timeout kalau exit code-nya 124 atau prosesnya mati kena signal. */
-export function isTimeoutExit(exitCode: number | null, signal: string | null = null): boolean {
-  if (exitCode === EXIT_TIMEOUT) return true;
-  // Proses yang dibunuh watchdog gak punya exit code. Signal-nya yang jadi bukti.
-  return exitCode === null && signal !== null;
-}
+/**
+ * Kelas hasil satu attempt.
+ *
+ * 'timeout' artinya SATU hal: watchdog kita sendiri yang menghentikan proses
+ * karena lewat batas waktu. Proses yang mati karena signal dari luar (SIGTERM
+ * operator, SIGKILL OOM killer, Android mematikan Termux) ditandai 'killed' —
+ * itu bukan timeout, dan mencatatnya sebagai timeout bikin statistik retry
+ * bohong: run yang dibunuh manusia bakal kelihatan seperti kerjaan yang terlalu
+ * lama, lalu di-retry dengan asumsi yang salah.
+ */
+export type ExitClass = 'success' | 'failed' | 'timeout' | 'killed';
 
 /**
- * Terjemahkan hasil proses jadi status DB. Satu fungsi, satu tempat — supaya
- * gak ada jalur lain yang bisa nyebut 'succeeded' tanpa exit 0.
+ * Klasifikasikan hasil proses. Satu fungsi, satu tempat — supaya gak ada jalur
+ * lain yang bisa nyebut 'succeeded' tanpa exit 0, atau nyebut 'timeout' untuk
+ * proses yang sebenarnya dibunuh dari luar.
+ *
+ * @param watchdogFired true kalau watchdog kitalah yang mengirim signal.
  */
-export function statusFromExit(exitCode: number | null, signal: string | null = null): 'succeeded' | 'failed' | 'timeout' {
-  if (isTimeoutExit(exitCode, signal)) return 'timeout';
-  return exitCode === 0 ? 'succeeded' : 'failed';
+export function classifyExit(
+  exitCode: number | null,
+  signal: string | null = null,
+  watchdogFired = false,
+): ExitClass {
+  if (watchdogFired || exitCode === EXIT_TIMEOUT) return 'timeout';
+  // Tanpa exit code = proses berhenti karena signal, bukan karena kode keluar.
+  // Asalnya bisa dari luar (operator / OOM / OS), bukan dari watchdog kita.
+  if (exitCode === null && signal !== null) return 'killed';
+  return exitCode === 0 ? 'success' : 'failed';
+}
+
+/** Alias lama: status DB diturunkan dari kelas exit. */
+export function statusFromExit(
+  exitCode: number | null,
+  signal: string | null = null,
+  watchdogFired = false,
+): 'succeeded' | 'failed' | 'timeout' | 'killed' {
+  switch (classifyExit(exitCode, signal, watchdogFired)) {
+    case 'success': return 'succeeded';
+    case 'timeout': return 'timeout';
+    case 'killed': return 'killed';
+    default: return 'failed';
+  }
 }
 
 export interface RunJobOptions {
@@ -52,6 +82,12 @@ export interface RunJobOptions {
   maxSummaryBytes?: number;
   /** Folder log per attempt. Default: ~/.kian_data/tasks. */
   logDir?: string;
+  /**
+   * Dipanggil begitu proses anak hidup. Dipakai pemanggil yang perlu bisa
+   * menghentikan job yang sedang jalan (tombol stop di daemon nanti) — tanpa
+   * ini, satu-satunya cara berhenti adalah menunggu timeout.
+   */
+  onSpawn?: (info: { pid: number | null; kill: (signal?: NodeJS.Signals) => void }) => void;
 }
 
 export interface RunJobResult {
@@ -87,7 +123,7 @@ function signalTree(child: { pid?: number; kill: (sig: NodeJS.Signals) => boolea
   }
 }
 
-function attemptLogPath(logDir: string, jobId: string, attemptNo: number): string {
+export function attemptLogPath(logDir: string, jobId: string, attemptNo: number): string {
   const safe = String(jobId).replace(/[^A-Za-z0-9._-]/g, '_');
   return path.join(logDir, `${safe}.${attemptNo}.log`);
 }
@@ -99,8 +135,17 @@ function attemptLogPath(logDir: string, jobId: string, attemptNo: number): strin
  * - exit code 0            → status 'succeeded'
  * - exit code ≠ 0          → status 'failed'
  * - dibunuh karena timeout → status 'timeout', exit code 124
- * - proses mati kena signal → status 'timeout' kalau tanpa exit code
- * - spawn gagal (ENOENT)   → status 'failed', exit code 127
+ * - proses mati kena signal → status 'killed' (bukan timeout: itu signal dari luar)
+ * - command gak ketemu     → status 'failed', exit code dari shell (lihat catatan)
+ *
+ * Catatan soal command yang gak ada: kita spawn lewat shell (`shell: true`), jadi
+ * yang gagal adalah shell-nya, bukan spawn-nya. Event 'error' + ENOENT TIDAK
+ * pernah nyala di jalur ini — terbukti dari probe: `shell: false` memicu ENOENT,
+ * `shell: true` tidak, dan cuma keluar code 127 dari /bin/sh. Di Windows cmd.exe
+ * memberi angka lain (1). Karena itu exit code untuk "command tidak ditemukan"
+ * TIDAK dijanjikan angka tertentu lintas OS — yang dijanjikan hanya: non-zero,
+ * dan status 'failed'. Handler ENOENT di bawah tetap ada untuk kasus shell-nya
+ * sendiri yang hilang (mis. image minim tanpa /bin/sh).
  *
  * Log ditulis dan di-flush SEBELUM row ditutup, jadi kalau proses mati di
  * tengah jalan, jejaknya udah ada di disk.
@@ -118,10 +163,17 @@ export async function runJobOnce(jobId: string, options: RunJobOptions = {}): Pr
   // row dibuka dulu, baru log path-nya diisi.
   const opened = startAttempt(jobId, null);
   const logPath = attemptLogPath(logDir, job.id, opened.attempt_no);
+  // Persist ke row SEKARANG, bukan cuma ditempel ke objek return: attempt yang
+  // menggantung (mesin mati, proses dibunuh) tetap harus bisa ditelusuri ke
+  // log-nya dari DB saja.
+  setAttemptLogPath(jobId, opened.attempt_no, logPath);
   const logStream = fs.createWriteStream(logPath, { flags: 'a' });
 
   let chunks: Buffer[] = [];
   let timedOut = false;
+  // Terpisah dari `signal` hasil proses: signal bisa datang dari luar, dan
+  // hanya watchdog kita yang boleh menghasilkan status 'timeout'.
+  let watchdogFired = false;
 
   const writeLog = (buf: Buffer): void => {
     logStream.write(buf);
@@ -143,6 +195,7 @@ export async function runJobOnce(jobId: string, options: RunJobOptions = {}): Pr
   if (timeoutMs > 0) {
     killTimer = setTimeout(() => {
       timedOut = true;
+      watchdogFired = true;
       // SIGTERM dulu: kasih kesempatan proses nulis log terakhir. SIGKILL
       // cadangan 3 detik kemudian kalau dia bandel.
       signalTree(child, 'SIGTERM');
@@ -152,6 +205,17 @@ export async function runJobOnce(jobId: string, options: RunJobOptions = {}): Pr
 
   child.stdout?.on('data', (d: Buffer) => writeLog(d));
   child.stderr?.on('data', (d: Buffer) => writeLog(d));
+
+  if (options.onSpawn) {
+    try {
+      options.onSpawn({
+        pid: child.pid ?? null,
+        kill: (sig: NodeJS.Signals = 'SIGTERM') => signalTree(child, sig),
+      });
+    } catch {
+      // Callback pemanggil error bukan alasan menggagalkan job.
+    }
+  }
 
   const { code, signal } = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
     child.on('error', (err: NodeJS.ErrnoException) => {
@@ -168,11 +232,12 @@ export async function runJobOnce(jobId: string, options: RunJobOptions = {}): Pr
   await new Promise<void>((resolve) => logStream.end(resolve));
 
   const effectiveExit = timedOut ? EXIT_TIMEOUT : code;
-  const status = statusFromExit(effectiveExit, signal);
+  const status = statusFromExit(effectiveExit, signal, watchdogFired);
 
   let summary = Buffer.concat(chunks).toString('utf8').trim();
   if (summary.length > maxSummaryBytes) summary = summary.slice(-maxSummaryBytes);
   if (timedOut) summary = `[timeout setelah ${timeoutMs}ms]\n${summary}`.trim();
+  else if (status === 'killed') summary = `[proses dihentikan signal ${signal ?? 'tidak dikenal'}]\n${summary}`.trim();
   if (!summary) summary = `(tidak ada output) exit=${effectiveExit ?? 'null'} signal=${signal ?? 'null'}`;
 
   const attempt = finishAttempt({
@@ -185,7 +250,7 @@ export async function runJobOnce(jobId: string, options: RunJobOptions = {}): Pr
 
   return {
     job,
-    attempt: { ...attempt, log_path: logPath },
+    attempt,
     exitCode: effectiveExit,
     signal,
     timedOut,

@@ -136,6 +136,11 @@ await checkAsync('success path exits 0 and records a succeeded attempt', async (
   assert.equal(rows[0].status, 'succeeded');
   assert.equal(rows[0].exit_code, 0);
   assert.ok(rows[0].finished_at, 'attempt harus ditutup');
+  // log_path harus benar-benar tersimpan di row — kalau cuma ada di objek
+  // return, jejak audit log-nya hilang begitu proses selesai.
+  assert.ok(typeof rows[0].log_path === 'string' && rows[0].log_path.length > 0,
+    `log_path tidak dipersist: ${rows[0].log_path}`);
+  assert.ok(fs.existsSync(rows[0].log_path), `log tidak ada di disk: ${rows[0].log_path}`);
 });
 
 // ── 2. TIMEOUT: exit 124, status 'timeout', bukan 'failed' ─────────────────
@@ -170,7 +175,32 @@ await checkAsync('missing --cwd exits 2 and records no attempt', async () => {
   assert.equal(rows.length, 0, 'cwd salah bukan kegagalan task — jangan bikin attempt');
 });
 
-// ── 4. Tidak ada "selesai palsu": attempt failed TIDAK boleh exit_code 0 ───
+// ── 4. Guard klasifikasi: timeout ≠ killed ≠ failed ───────────────────────
+await checkAsync('classifyExit memisahkan timeout, killed, dan failed', async () => {
+  const { classifyExit, statusFromExit } = await import('../src/core/jobs.ts');
+
+  // watchdog kita yang bunuh → timeout
+  assert.equal(classifyExit(null, 'SIGTERM', true), 'timeout');
+  assert.equal(classifyExit(124, null, false), 'timeout');
+
+  // dibunuh dari luar (operator/OOM/OS) → killed, BUKAN timeout.
+  // Ini yang bikin statistik retry bohong kalau salah kelas.
+  assert.equal(classifyExit(null, 'SIGKILL', false), 'killed');
+  assert.equal(classifyExit(null, 'SIGTERM', false), 'killed');
+
+  // exit code biasa
+  assert.equal(classifyExit(0), 'success');
+  assert.equal(classifyExit(1), 'failed');
+  assert.equal(classifyExit(null, null), 'failed');
+
+  // status DB diturunkan dari kelas yang sama
+  assert.equal(statusFromExit(0), 'succeeded');
+  assert.equal(statusFromExit(1), 'failed');
+  assert.equal(statusFromExit(124), 'timeout');
+  assert.equal(statusFromExit(null, 'SIGKILL'), 'killed');
+});
+
+// ── 5. Tidak ada "selesai palsu": attempt failed TIDAK boleh exit_code 0 ───
 await checkAsync('a failed attempt never carries exit_code 0', async () => {
   const rows = attempts();
   for (const row of rows) {
