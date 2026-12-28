@@ -11,12 +11,18 @@ name: 🍎 CI macOS
 #    yang jarang dipakai. Satu versi (26, terbaru) cukup: yang dicari di macOS
 #    bukan matriks Node, tapi perilaku OS-nya (path, signal, `--import` URL).
 #
-# Yang TIDAK berubah: macOS tetap dites. Bedanya cuma dia tidak lagi menahan
-# merge. Kalau macOS merah karena kode, itu kelihatan di run-nya sendiri — bukan
-# sebagai `cancelled` yang nyampur dengan kegagalan asli.
+# Yang TIDAK berubah: macOS tetap dites. Bedanya cuma KAPAN dia dites.
+#
+# Trigger: MANUAL + nightly. BUKAN push ke master.
+# Alasannya bukan "macOS gak penting" — tapi karena menaruhnya di setiap push
+# berarti setiap merge langsung memakan satu slot runner paling langka itu,
+# dan hasilnya (dari pengamatan: 2 dari 2 run) tetap `cancelled steps=0`.
+# Antrean 15 menit yang berakhir cancel bukan test, itu cuma nunggu.
+#
+# Kalau butuh verifikasi macOS sebelum merge yang berisiko, jalanin manual:
+#   gh workflow run ci-macos.yml --ref <branch>
+# atau dari tab Actions → 🍎 CI macOS → Run workflow.
 on:
-  push:
-    branches: [main, master]
   workflow_dispatch:
   schedule:
     # Nightly 19:00 UTC (02:00 WIB) — jam paling sepi di pool runner macOS.
@@ -34,7 +40,12 @@ jobs:
   test:
     name: macos-latest / node 26
     runs-on: macos-latest
-    # Runner langka: jangan digantung 25 menit kalau dia akhirnya gak dateng.
+    # Catatan jujur soal 15 menit: `timeout-minutes` TIDAK menghitung waktu
+    # antre — dia mulai dari runner jalan. Yang bikin attempt pertama berhenti
+    # di 15m01s adalah re-run manual (run_attempt naik ke 2, dan re-run
+    # membatalkan attempt yang masih antre). Jadi angka 15 menit itu bukan
+    # timeout kita, bukan juga test yang gagal — job-nya `steps=0` dari awal
+    # sampai akhir.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
