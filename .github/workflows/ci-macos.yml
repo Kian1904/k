@@ -1,0 +1,54 @@
+name: 🍎 CI macOS
+
+# macOS dipisah dari ci.yml karena dua alasan yang saling terkait:
+#
+# 1. **Runner-nya langka.** macos-latest sering duduk di antrean 15+ menit, lalu
+#    di-cancel GitHub tanpa pernah menjalankan satu langkah pun (`steps=0`).
+#    Selama dia satu matrix dengan ubuntu/windows, PR kelihatan "gagal" padahal
+#    test-nya belum pernah mulai — antrean nyamar jadi kegagalan produk.
+#
+# 2. **Harganya 10× Linux per menit.** 3 versi Node di macOS = 3 runner mahal
+#    yang jarang dipakai. Satu versi (26, terbaru) cukup: yang dicari di macOS
+#    bukan matriks Node, tapi perilaku OS-nya (path, signal, `--import` URL).
+#
+# Yang TIDAK berubah: macOS tetap dites. Bedanya cuma dia tidak lagi menahan
+# merge. Kalau macOS merah karena kode, itu kelihatan di run-nya sendiri — bukan
+# sebagai `cancelled` yang nyampur dengan kegagalan asli.
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+  schedule:
+    # Nightly 19:00 UTC (02:00 WIB) — jam paling sepi di pool runner macOS.
+    - cron: '0 19 * * *'
+
+concurrency:
+  group: ci-macos-${{ github.sha }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: 'bash'
+
+jobs:
+  test:
+    name: macos-latest / node 26
+    runs-on: macos-latest
+    # Runner langka: jangan digantung 25 menit kalau dia akhirnya gak dateng.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      - name: Install deps
+        run: npm install --include=dev --no-audit --no-fund
+
+      - name: Test suite
+        run: bash run-suite.sh
+
+      - name: Smoke — CLI boot (--help)
+        run: node --import tsx index.js --help
+        continue-on-error: true

@@ -1,9 +1,16 @@
 name: 🧪 CI
 
 # WS-3 (M72): cross-platform verification.
-#   - Matrix test: 3 OS × 3 Node major (node:sqlite unflagged sejak 22.13).
+#   - Matrix test: ubuntu + windows × 3 Node major (node:sqlite unflagged 22.13).
 #   - Typecheck: sekali saja di Node terbaru (@types/node = 26).
 #   - Nol native dependency → install bersih di semua OS.
+#
+# macOS DIKELUARKAN dari workflow ini — pindah ke ci-macos.yml.
+# Bukan karena macOS gak penting, tapi kebalikannya: macos-latest runner paling
+# langka di GitHub Actions. Selama dia di matrix ini, PR bisa kelihatan "gagal"
+# padahal test-nya belum pernah mulai (steps=0, conclusion=cancelled). Kegagalan
+# antrean yang nyampur dengan kegagalan produk bikin sinyal merge jadi bohong —
+# dan itu yang bikin satu PR ditahan 15 menit tanpa alasan yang benar.
 on:
   push:
     branches: [main, master]
@@ -34,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         node: ['22', '24', '26']
     steps:
       - uses: actions/checkout@v7
