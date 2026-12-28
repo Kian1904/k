@@ -15,9 +15,11 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { defaultJournalDir } from '../task-journal.ts';
 import {
   getJob,
+  getLatestAttempt,
   startAttempt,
   finishAttempt,
   setAttemptLogPath,
@@ -29,6 +31,65 @@ import {
 
 /** Exit code konvensi timeout (dipakai GNU timeout). */
 export const EXIT_TIMEOUT = 124;
+
+/**
+ * Lokasi repo, diturunkan dari modul ini — BUKAN dari `process.cwd()`.
+ *
+ * `spawn` di bawah menjalankan proses di `job.cwd`, yang memang boleh beda dari
+ * root repo (itu inti fitur cwd). Kalau path `bin/kian` dihitung dari cwd
+ * pemanggil, maka job dengan cwd lain akan mencari `bin/kian` di folder yang
+ * salah: node gagal load modul, keluar 1 sebelum satu attempt pun dibuka —
+ * job kelihatan "tidak pernah jalan", bukan "gagal". `import.meta.url` selalu
+ * menunjuk file ini, jadi path-nya benar dari mana pun job dijalankan.
+ */
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/**
+ * Loader TypeScript dengan path ABSOLUT.
+ *
+ * `--import tsx` pakai specifier bare, dan specifier bare di-resolve relatif ke
+ * cwd proses — bukan ke repo. Di job dengan cwd lain, node gagal menemukan
+ * paketnya dan mati sebelum attempt dibuka. `bin/tsx-register.mjs` sudah
+ * disiapkan repo ini untuk persis kasus itu (komentarnya menyebut test yang
+ * spawn dengan cwd di folder temp), jadi kita pakai jalur yang sama.
+ */
+const TSX_REGISTER = path.join(REPO_ROOT, 'bin', 'tsx-register.mjs');
+
+/**
+ * `--import` di Windows menolak path mentah (`C:\...`) — Node memperlakukannya
+ * sebagai specifier, bukan file. Harus URL `file://`. `bin/kian` sudah pakai
+ * `pathToFileURL()` untuk alasan yang sama; ini kasus yang sama, di argumen
+ * berbeda, dan cuma kelihatan di Windows.
+ */
+const TSX_REGISTER_URL = pathToFileURL(TSX_REGISTER).href;
+
+/**
+ * Perintah yang dijalankan sebuah job.
+ *
+ * Job sekarang menyimpan INSTRUKSI task, bukan perintah shell. Alasannya satu:
+ * `kian run --headless` sudah punya kontrak exit code + journal sendiri. Kalau
+ * job runner spawn shell sendiri, dia melewati kontrak itu — task jalan, tapi
+ * journal-nya kosong, dan "exit 0 hanya kalau journal completed" jadi tidak
+ * berlaku untuk job. Satu jalur, bukan dua.
+ *
+ * Format lama (perintah shell bebas) tetap diterima supaya row yang sudah
+ * terlanjur ada tidak rusak: kalau command-nya bukan `kian run ...`, dia
+ * dijalankan apa adanya lewat shell seperti sebelumnya.
+ */
+export function parseJobCommand(command: string): { instruction: string } | { shellCommand: string } {
+  const trimmed = String(command || '').trim();
+  const m = /^(?:kian|k)\s+run\b([\s\S]*)$/.exec(trimmed);
+  if (!m) return { shellCommand: trimmed };
+  const rest = m[1] || '';
+  const task = /(?:--task|-t)\s+(?:"([^"]*)"|'([^']*)'|(\S+))/.exec(rest);
+  if (task) return { instruction: task[1] ?? task[2] ?? task[3] ?? '' };
+  // `kian run --headless "instruksi"` — ambil kata yang bukan flag.
+  const words = rest.split(/\s+/).filter(w => w && !w.startsWith('--'));
+  // Buang kutip pembungkus kalau instruksinya dikutip utuh.
+  const joined = words.join(' ');
+  const quoted = /^(["'])([\s\S]*)\1$/.exec(joined);
+  return { instruction: quoted ? quoted[2] : joined };
+}
 
 /**
  * Kelas hasil satu attempt.
@@ -159,6 +220,13 @@ export async function runJobOnce(jobId: string, options: RunJobOptions = {}): Pr
   const logDir = options.logDir || defaultJournalDir();
   fs.mkdirSync(logDir, { recursive: true });
 
+  // Satu jalur: kalau job mendefinisikan instruksi (bukan perintah shell bebas),
+  // jalankan lewat `runHeadless` supaya journal task + kontrak exit code ikut.
+  const parsed = parseJobCommand(job.command);
+  if ('instruction' in parsed) {
+    return runJobViaHeadless(job, parsed.instruction, { timeoutMs, maxSummaryBytes, logDir, onSpawn: options.onSpawn });
+  }
+
   // Nomor attempt harus diketahui SEBELUM proses jalan (buat nama log), jadi
   // row dibuka dulu, baru log path-nya diisi.
   const opened = startAttempt(jobId, null);
@@ -275,4 +343,89 @@ export async function registerAndRun(
 export function exitCodeForProcess(result: RunJobResult): number {
   if (result.exitCode === null) return 1;
   return result.exitCode;
+}
+
+/**
+ * Jalankan job lewat `kian run --headless` — jalur yang sama dengan yang dipakai
+ * manusia dan CI.
+ *
+ * Kenapa tidak spawn shell sendiri: `runHeadless` sudah punya (a) kontrak exit
+ * code 0/1/2/124, (b) journal task yang jadi bukti kerja, (c) watchdog
+ * no-progress. Kalau job runner melewatinya, semua itu hilang untuk job — dan
+ * justru job yang paling butuh bukti, karena tidak ada manusia yang nonton.
+ *
+ * Attempt TIDAK dibuka di sini. `runHeadless` yang membukanya (lewat `--job`),
+ * supaya cwd yang salah keluar 2 tanpa meninggalkan row 'failed' palsu.
+ */
+async function runJobViaHeadless(
+  job: JobRow,
+  instruction: string,
+  opts: { timeoutMs: number; maxSummaryBytes: number; logDir: string; onSpawn?: RunJobOptions['onSpawn'] },
+): Promise<RunJobResult> {
+  const { runHeadless } = await import('../run-headless.ts');
+
+  const journalDir = opts.logDir;
+  fs.mkdirSync(journalDir, { recursive: true });
+
+  const child = spawn(process.execPath, [
+    // Loader absolut: `--import tsx` (bare) di-resolve dari cwd job, bukan repo.
+    '--import', TSX_REGISTER_URL,
+    path.join(REPO_ROOT, 'bin', 'kian'),
+    'run', '--headless',
+    '--task', instruction,
+    '--job', job.id,
+    '--job-name', job.name,
+    '--timeout', String(Math.max(1, Math.ceil(opts.timeoutMs / 1000))),
+    '--journal-dir', journalDir,
+    '--json',
+  ], {
+    cwd: job.cwd || process.cwd(),
+    env: { ...process.env, KIAN_JOB_ID: job.id },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    detached: process.platform !== 'win32',
+  });
+
+  let stdout = '';
+  let stderr = '';
+  child.stdout?.on('data', (d: Buffer) => { stdout += d.toString(); });
+  child.stderr?.on('data', (d: Buffer) => { stderr += d.toString(); });
+
+  let timedOut = false;
+  let killTimer: NodeJS.Timeout | null = null;
+  // Beri kelonggaran: runHeadless punya timeout sendiri. Ini jaring terakhir
+  // kalau prosesnya menggantung di luar kendali watchdog-nya.
+  killTimer = setTimeout(() => { timedOut = true; signalTree(child, 'SIGKILL'); }, opts.timeoutMs + 30_000);
+
+  if (opts.onSpawn) {
+    try { opts.onSpawn({ pid: child.pid ?? null, kill: (s: NodeJS.Signals = 'SIGTERM') => signalTree(child, s) }); } catch { /* abaikan */ }
+  }
+
+  const { code } = await new Promise<{ code: number | null }>((resolve) => {
+    child.on('error', () => resolve({ code: 1 }));
+    child.on('close', (c) => resolve({ code: c }));
+  });
+  if (killTimer) clearTimeout(killTimer);
+
+  // Payload JSON terakhir di stdout = hasil run. Kalau tidak ada (crash sebelum
+  // nulis), exit code proses yang jadi kebenaran — bukan tebakan.
+  let payload: { exitCode?: number; status?: string; reason?: string } | null = null;
+  for (const line of stdout.trim().split('\n').reverse()) {
+    if (!line.startsWith('{')) continue;
+    try { payload = JSON.parse(line); break; } catch { /* bukan payload */ }
+  }
+
+  const exitCode = payload?.exitCode ?? code ?? 1;
+  const latest = getLatestAttempt(job.id);
+  const summary = [payload?.reason, stderr.trim()].filter(Boolean).join('\n').slice(-opts.maxSummaryBytes)
+    || `(tanpa output) exit=${exitCode}`;
+
+  return {
+    job,
+    attempt: latest as JobAttemptRow,
+    exitCode,
+    signal: null,
+    timedOut: timedOut || exitCode === EXIT_TIMEOUT,
+    logPath: latest?.log_path ?? null,
+    summary,
+  };
 }
