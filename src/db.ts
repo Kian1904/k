@@ -111,6 +111,8 @@ export interface JobAttemptRow {
   exit_code: number | null;
   summary: string | null;
   log_path: string | null;
+  /** Slot jadwal yang memicu attempt ini (mis. "2026-12-28T07:00"), null kalau dijalankan manual. */
+  slot: string | null;
 }
 
 // node:sqlite mengembalikan Record<string, SQLOutputValue> tanpa bentuk tetap.
@@ -259,12 +261,36 @@ function _open(): DatabaseSync {
         exit_code   INTEGER,
         summary     TEXT,
         log_path    TEXT,
+        slot        TEXT,
         UNIQUE (job_id, attempt_no),
         FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
       )
     `);
     _db.exec('CREATE INDEX IF NOT EXISTS idx_job_attempts_job ON job_attempts(job_id, attempt_no DESC)');
+  } else {
+    // Migrasi: kolom `slot` + pengunci slot.
+    //
+    // UNIQUE(job_id, attempt_no) TIDAK mencegah satu jadwal jalan dua kali:
+    // attempt_no dihitung MAX+1, jadi run kedua dapat nomor baru dan lolos.
+    // Yang benar-benar mengunci adalah UNIQUE(job_id, slot) — dan itu juga satu-
+    // satunya yang berlaku antar-proses: dua scheduler di dua terminal tidak
+    // saling lihat guard di memori, tapi INSERT kedua ditolak DB.
+    //
+    // Baris lama punya slot NULL. SQLite menganggap NULL berbeda satu sama lain
+    // di UNIQUE, jadi row historis tidak saling bentrok — dan run manual (yang
+    // juga NULL) tetap boleh berapa kali pun.
+    const attCols = asRows<{ name?: string }>(_db.prepare("PRAGMA table_info(job_attempts)").all());
+    if (!attCols.some(c => c.name === 'slot')) {
+      _db.exec('ALTER TABLE job_attempts ADD COLUMN slot TEXT');
+    }
   }
+
+  // Unik per slot, hanya untuk row yang punya slot. Dipisah dari CREATE TABLE
+  // supaya bisa dipasang juga pada DB lama yang baru dimigrasi di atas.
+  _db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_job_attempts_slot
+      ON job_attempts(job_id, slot) WHERE slot IS NOT NULL
+  `);
 
   return _db;
 }
@@ -608,18 +634,57 @@ export function listJobs(): JobRow[] {
  * gagal insert tahu bahwa run ini duplikat (harus baca attempt yang ada,
  * bukan bikin yang baru).
  */
-export function startAttempt(jobId: string, logPath: string | null = null): JobAttemptRow {
+/**
+ * Buka attempt baru.
+ *
+ * @param slot Kunci jadwal ("2026-12-28T07:00", jam LOKAL mesin). Kalau diisi,
+ *   UNIQUE(job_id, slot) menolak attempt kedua untuk slot yang sama — termasuk
+ *   dari proses lain. Kalau null (run manual), tidak ada penguncian slot.
+ *
+ * @throws kalau slot itu sudah pernah dipakai job ini. Pemanggil yang harus
+ *   menangkapnya dan menganggapnya "sudah jalan", bukan error.
+ */
+export function startAttempt(jobId: string, logPath: string | null = null, slot: string | null = null): JobAttemptRow {
   const db = _open();
   const job = getJob(jobId);
   if (!job) throw new Error(`job tidak dikenal: ${jobId}`);
   db.prepare(`
-    INSERT INTO job_attempts (job_id, attempt_no, status, started_at, log_path)
-    SELECT @jobId, COALESCE(MAX(attempt_no), 0) + 1, 'running', datetime('now'), @logPath
+    INSERT INTO job_attempts (job_id, attempt_no, status, started_at, log_path, slot)
+    SELECT @jobId, COALESCE(MAX(attempt_no), 0) + 1, 'running', datetime('now'), @logPath, @slot
     FROM job_attempts WHERE job_id = @jobId
-  `).run({ jobId, logPath });
+  `).run({ jobId, logPath, slot });
   return asRow<JobAttemptRow>(db.prepare(`
     SELECT * FROM job_attempts WHERE job_id = ? ORDER BY attempt_no DESC LIMIT 1
   `).get(jobId));
+}
+
+/**
+ * Tutup attempt yang masih 'running' padahal prosesnya sudah tidak ada.
+ *
+ * Dipanggil saat scheduler start. Proses yang mati di tengah (mesin mati,
+ * Termux dibunuh Android, SIGKILL) meninggalkan row 'running' selamanya. Itu
+ * kebohongan yang sama kelasnya dengan "selesai palsu", cuma arahnya kebalik:
+ * laporan bilang masih jalan padahal sudah tidak ada apa-apa.
+ *
+ * Tidak ada cara kita tahu exit code-nya, jadi ditulis null + alasan jelas —
+ * bukan dikarang 0, bukan ditebak 1.
+ */
+export function reconcileStaleAttempts(reason: string = 'scheduler start: proses tidak lagi hidup'): JobAttemptRow[] {
+  const db = _open();
+  const stale = asRows<JobAttemptRow>(db.prepare(
+    "SELECT * FROM job_attempts WHERE status = 'running'",
+  ).all());
+  for (const row of stale) {
+    db.prepare(`
+      UPDATE job_attempts
+         SET status = 'killed',
+             exit_code = NULL,
+             summary = COALESCE(summary, @reason),
+             finished_at = datetime('now')
+       WHERE id = @id
+    `).run({ id: row.id, reason });
+  }
+  return stale;
 }
 
 export interface FinishAttemptInput {

@@ -293,6 +293,7 @@ export async function runHeadless(opts: HeadlessOptions): Promise<HeadlessResult
   };
 
   if (opts.jobId) {
+    const slot = process.env.KIAN_JOB_SLOT || null;
     try {
       upsertJob({
         id: opts.jobId,
@@ -301,7 +302,7 @@ export async function runHeadless(opts: HeadlessOptions): Promise<HeadlessResult
         command: `kian run --headless --task ${JSON.stringify(opts.instruction)}`,
         cwd: opts.cwd ?? process.cwd(),
       });
-      attemptNo = startAttempt(opts.jobId, null).attempt_no;
+      attemptNo = startAttempt(opts.jobId, null, slot).attempt_no;
       try { fs.mkdirSync(journalDir, { recursive: true }); } catch { /* sudah ada */ }
       attemptLog = attemptLogPath(journalDir, opts.jobId, attemptNo);
       // Persist SEGERA, sebelum task jalan: attempt yang menggantung harus tetap
@@ -309,6 +310,20 @@ export async function runHeadless(opts: HeadlessOptions): Promise<HeadlessResult
       setAttemptLogPath(opts.jobId, attemptNo, attemptLog);
       process.stderr.write(`[job] ${opts.jobId} attempt #${attemptNo}\n`);
     } catch (err) {
+      // Kalau yang gagal adalah klaim SLOT (UNIQUE), jangan lanjut jalan:
+      // artinya jadwal ini sudah diklaim proses lain. Melanjutkan berarti dua
+      // eksekusi untuk satu slot — persis yang mau dicegah.
+      if (slot && /UNIQUE|constraint/i.test((err as Error).message)) {
+        process.stderr.write(`[job] slot ${slot} sudah diklaim — dilewati\n`);
+        return {
+          // 2 = "tidak ada task yang jalan" (kelas yang sama dengan argumen
+          // salah). BUKAN 0: keluar 0 di sini berarti melapor sukses untuk
+          // pekerjaan yang tidak pernah dikerjakan.
+          exitCode: 2, ok: false, reason: `slot ${slot} sudah diklaim`, status: 'completed',
+          taskId, journalPath, actions: 0, verified: 0, durationMs: Date.now() - started,
+          jobId: opts.jobId, attemptNo: null, attemptStatus: null,
+        };
+      }
       // Job journal opsional: kalau DB rusak, task tetap harus jalan dan
       // exit code-nya tetap jujur.
       process.stderr.write(`[warn] job journal tidak aktif: ${(err as Error).message}\n`);
