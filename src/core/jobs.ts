@@ -15,6 +15,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defaultJournalDir } from '../task-journal.ts';
 import {
   getJob,
@@ -30,6 +31,29 @@ import {
 
 /** Exit code konvensi timeout (dipakai GNU timeout). */
 export const EXIT_TIMEOUT = 124;
+
+/**
+ * Lokasi repo, diturunkan dari modul ini — BUKAN dari `process.cwd()`.
+ *
+ * `spawn` di bawah menjalankan proses di `job.cwd`, yang memang boleh beda dari
+ * root repo (itu inti fitur cwd). Kalau path `bin/kian` dihitung dari cwd
+ * pemanggil, maka job dengan cwd lain akan mencari `bin/kian` di folder yang
+ * salah: node gagal load modul, keluar 1 sebelum satu attempt pun dibuka —
+ * job kelihatan "tidak pernah jalan", bukan "gagal". `import.meta.url` selalu
+ * menunjuk file ini, jadi path-nya benar dari mana pun job dijalankan.
+ */
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/**
+ * Loader TypeScript dengan path ABSOLUT.
+ *
+ * `--import tsx` pakai specifier bare, dan specifier bare di-resolve relatif ke
+ * cwd proses — bukan ke repo. Di job dengan cwd lain, node gagal menemukan
+ * paketnya dan mati sebelum attempt dibuka. `bin/tsx-register.mjs` sudah
+ * disiapkan repo ini untuk persis kasus itu (komentarnya menyebut test yang
+ * spawn dengan cwd di folder temp), jadi kita pakai jalur yang sama.
+ */
+const TSX_REGISTER = path.join(REPO_ROOT, 'bin', 'tsx-register.mjs');
 
 /**
  * Perintah yang dijalankan sebuah job.
@@ -336,8 +360,9 @@ async function runJobViaHeadless(
   fs.mkdirSync(journalDir, { recursive: true });
 
   const child = spawn(process.execPath, [
-    '--import', 'tsx',
-    path.join(process.cwd(), 'bin', 'kian'),
+    // Loader absolut: `--import tsx` (bare) di-resolve dari cwd job, bukan repo.
+    '--import', TSX_REGISTER,
+    path.join(REPO_ROOT, 'bin', 'kian'),
     'run', '--headless',
     '--task', instruction,
     '--job', job.id,

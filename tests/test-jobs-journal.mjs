@@ -227,5 +227,27 @@ await check('job lewat kian run menghasilkan journal task (satu jalur, bukan dua
   assert.ok(entries.length > 0, 'journal harus berisi entry task_start');
 });
 
+await check('job dengan cwd BEDA dari repo root tetap jalan', async () => {
+  // Kasus produksi, bukan tepi: job 07:00 biasanya punya cwd ke folder kerja
+  // user, bukan root repo. Kalau path `bin/kian` dihitung dari process.cwd(),
+  // node gagal load modul dan keluar 1 SEBELUM satu attempt pun dibuka — job
+  // kelihatan "tidak pernah jalan", bukan "gagal".
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kian-cwd-'));
+  const cwdLogDir = path.join(workDir, 'journals');
+
+  upsertJob({
+    id: 'job-foreign-cwd',
+    command: 'kian run --headless --task "cek apa saja"',
+    cwd: workDir,
+  });
+  const res = await runJobOnce('job-foreign-cwd', { logDir: cwdLogDir, timeoutMs: 120_000 });
+
+  const latest = getLatestAttempt('job-foreign-cwd');
+  assert.ok(latest, 'attempt harus tercatat — job tidak boleh mati sebelum sempat nyatat');
+  assert.notEqual(latest.status, 'running', 'attempt harus ditutup');
+  assert.doesNotMatch(String(res.summary || ''), /ERR_MODULE_NOT_FOUND/,
+    `path bin/kian harus dari lokasi modul, bukan cwd: ${res.summary}`);
+});
+
 console.log(`\n=== TOTAL: ${pass} pass, ${fail} fail ===`);
 process.exit(fail ? 1 : 0);
