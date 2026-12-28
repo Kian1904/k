@@ -149,6 +149,12 @@ export interface RunJobOptions {
    * ini, satu-satunya cara berhenti adalah menunggu timeout.
    */
   onSpawn?: (info: { pid: number | null; kill: (signal?: NodeJS.Signals) => void }) => void;
+  /**
+   * Kunci slot jadwal ("2026-12-28T07:00", jam lokal). Kalau diisi, attempt
+   * diklaim untuk slot itu dan UNIQUE(job_id, slot) menolak klaim kedua —
+   * termasuk dari proses scheduler lain.
+   */
+  slot?: string | null;
 }
 
 export interface RunJobResult {
@@ -224,12 +230,18 @@ export async function runJobOnce(jobId: string, options: RunJobOptions = {}): Pr
   // jalankan lewat `runHeadless` supaya journal task + kontrak exit code ikut.
   const parsed = parseJobCommand(job.command);
   if ('instruction' in parsed) {
-    return runJobViaHeadless(job, parsed.instruction, { timeoutMs, maxSummaryBytes, logDir, onSpawn: options.onSpawn });
+    return runJobViaHeadless(job, parsed.instruction, {
+      timeoutMs,
+      maxSummaryBytes,
+      logDir,
+      onSpawn: options.onSpawn,
+      slot: options.slot ?? null,
+    });
   }
 
   // Nomor attempt harus diketahui SEBELUM proses jalan (buat nama log), jadi
   // row dibuka dulu, baru log path-nya diisi.
-  const opened = startAttempt(jobId, null);
+  const opened = startAttempt(jobId, null, options.slot ?? null);
   const logPath = attemptLogPath(logDir, job.id, opened.attempt_no);
   // Persist ke row SEKARANG, bukan cuma ditempel ke objek return: attempt yang
   // menggantung (mesin mati, proses dibunuh) tetap harus bisa ditelusuri ke
@@ -360,7 +372,13 @@ export function exitCodeForProcess(result: RunJobResult): number {
 async function runJobViaHeadless(
   job: JobRow,
   instruction: string,
-  opts: { timeoutMs: number; maxSummaryBytes: number; logDir: string; onSpawn?: RunJobOptions['onSpawn'] },
+  opts: {
+    timeoutMs: number;
+    maxSummaryBytes: number;
+    logDir: string;
+    onSpawn?: RunJobOptions['onSpawn'];
+    slot?: string | null;
+  },
 ): Promise<RunJobResult> {
   const { runHeadless } = await import('../run-headless.ts');
 
@@ -380,7 +398,15 @@ async function runJobViaHeadless(
     '--json',
   ], {
     cwd: job.cwd || process.cwd(),
-    env: { ...process.env, KIAN_JOB_ID: job.id },
+    env: {
+      ...process.env,
+      KIAN_JOB_ID: job.id,
+      // Slot jadwal diteruskan ke proses headless supaya dia yang mengklaim
+      // UNIQUE(job_id, slot). Kalau dua scheduler jalan bareng, INSERT di proses
+      // anak yang ditolak — bukan di guard memori induk yang tidak kelihatan
+      // antar-proses.
+      ...(opts.slot ? { KIAN_JOB_SLOT: opts.slot } : {}),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: process.platform !== 'win32',
   });
@@ -418,6 +444,15 @@ async function runJobViaHeadless(
   const latest = getLatestAttempt(job.id);
   const summary = [payload?.reason, stderr.trim()].filter(Boolean).join('\n').slice(-opts.maxSummaryBytes)
     || `(tanpa output) exit=${exitCode}`;
+
+  // Slot sudah diklaim proses lain: bukan kegagalan, bukan juga keberhasilan.
+  // Dilempar keluar supaya scheduler bisa mencatatnya sebagai "dilewati" dan
+  // tidak menghitungnya sebagai run sukses.
+  if (opts.slot && /sudah diklaim/i.test(summary)) {
+    const err = new Error(`slot ${opts.slot} sudah diklaim`) as Error & { code?: string };
+    err.code = 'SLOT_CLAIMED';
+    throw err;
+  }
 
   return {
     job,
